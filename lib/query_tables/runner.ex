@@ -4,22 +4,23 @@ defmodule QueryTables.Runner do
 
   import Ecto.Query
 
-  alias QueryTables.{Attributes, Cursor, Keyset, Page, Request}
+  alias QueryTables.{Attributes, Cursor, Filter, Joins, Keyset, Page, Request}
 
   def run(table, %Request{} = request, context, opts) do
     grain = table.grain()
     repo = Keyword.get(opts, :repo, table.repo())
     key = grain.key()
     attributes = Attributes.resolve(grain, table.providers())
+    filters = table.filters()
 
     with :ok <- validate_page_size(request.page_size),
          :ok <- validate_count(request.count),
          {:ok, selected} <- select_attributes(attributes, request.select),
-         :ok <- validate_filters(request.filters),
+         {:ok, active} <- active_filters(filters, request.filters),
          {:ok, sort} <- validate_sort(attributes, request.sort),
          columns = with_key_tiebreak(sort, key),
          {:ok, cursor} <- decode_cursor(request.cursor, columns) do
-      filtered = filtered_query(grain, context, request)
+      filtered = filtered_query(grain, context, active)
       plan = %{key: key, selected: selected, columns: columns, context: context}
 
       fetch(repo, filtered, plan, request, cursor)
@@ -74,17 +75,9 @@ defmodule QueryTables.Runner do
     query = select(query, [grain: g], map(g, ^grain_fields))
 
     Enum.reduce(providers, query, fn provider, query ->
-      binding = provider.binding()
-      join_key = provider.join_key()
-      fields = Map.fetch!(fields_by_source, provider)
-      subquery = provider.query(context)
-
       query
-      |> join(:left, [grain: g], p in subquery(subquery),
-        as: ^binding,
-        on: field(p, ^join_key) == field(g, ^key)
-      )
-      |> select_merge([{^binding, p}], map(p, ^fields))
+      |> Joins.ensure(provider, key, context)
+      |> select_merge([{^provider.binding(), p}], map(p, ^Map.fetch!(fields_by_source, provider)))
     end)
   end
 
@@ -105,7 +98,7 @@ defmodule QueryTables.Runner do
   # select, no sort and none of the joins that only selecting or sorting need:
   # any select or order_by on the grain's base query is discarded, since sorting
   # comes from the request.
-  defp filtered_query(grain, context, _request) do
+  defp filtered_query(grain, context, active_filters) do
     query = grain.base_query(context)
 
     unless Ecto.Query.has_named_binding?(query, :grain) do
@@ -114,7 +107,17 @@ defmodule QueryTables.Runner do
               "(for example `from o in Order, as: :grain`)"
     end
 
-    query |> exclude(:select) |> exclude(:order_by)
+    query = query |> exclude(:select) |> exclude(:order_by)
+    key = grain.key()
+
+    Enum.reduce(active_filters, query, fn {_name, module, opts, value}, query ->
+      query =
+        module
+        |> Filter.providers(opts)
+        |> Enum.reduce(query, &Joins.ensure(&2, &1, key, context))
+
+      module.apply(query, value, opts, context)
+    end)
   end
 
   defp total(_repo, _filtered, :none), do: nil
@@ -174,11 +177,38 @@ defmodule QueryTables.Runner do
     end
   end
 
-  # No Filters exist yet (spec build order step 6), so any named filter is unknown.
-  defp validate_filters(filters) when filters == %{}, do: :ok
+  # The filters that apply to this request, as `{name, module, opts, value}` in
+  # the Table's order. A filter is inactive when its value is nil or absent.
+  defp active_filters(filters, values) when is_map(values) do
+    known = Map.new(filters, fn {name, _module, _opts} -> {name, true} end)
 
-  defp validate_filters(filters),
-    do: {:error, {:unknown_filter, filters |> Map.keys() |> hd()}}
+    case Enum.find(Map.keys(values), &(not Map.has_key?(known, &1))) do
+      nil -> validate_filter_values(filters, values)
+      name -> {:error, {:unknown_filter, name}}
+    end
+  end
+
+  defp active_filters(_filters, other), do: {:error, {:invalid_filters, other}}
+
+  defp validate_filter_values(filters, values) do
+    filters
+    |> Enum.flat_map(fn {name, module, opts} ->
+      case Map.get(values, name) do
+        nil -> []
+        value -> [{name, module, opts, value}]
+      end
+    end)
+    |> Enum.reduce_while({:ok, []}, fn {name, module, opts, value} = active, {:ok, acc} ->
+      case Filter.validate(module, value, opts) do
+        :ok -> {:cont, {:ok, [active | acc]}}
+        {:error, reason} -> {:halt, {:error, {:invalid_filter_value, name, reason}}}
+      end
+    end)
+    |> case do
+      {:ok, acc} -> {:ok, Enum.reverse(acc)}
+      error -> error
+    end
+  end
 
   # Returns `[{source, name, :asc | :desc}]`.
   defp validate_sort(attributes, sort) when is_list(sort) do

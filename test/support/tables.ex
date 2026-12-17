@@ -21,7 +21,22 @@ defmodule QueryTables.Test.OrdersTable do
   use QueryTables.Table,
     grain: QueryTables.Test.OrdersGrain,
     repo: QueryTables.Test.Repo,
-    attributes: [QueryTables.Test.OrderTotals, QueryTables.Test.OrderCustomer]
+    attributes: [QueryTables.Test.OrderTotals, QueryTables.Test.OrderCustomer],
+    filters: [
+      status: {QueryTables.Filters.InSet, field: :status},
+      placed: {QueryTables.Filters.DateRange, field: :placed_on},
+      total:
+        {QueryTables.Filters.NumericRange,
+         field: :total_cents, provider: QueryTables.Test.OrderTotals},
+      customer:
+        {QueryTables.Filters.Ilike,
+         field: :customer_name, provider: QueryTables.Test.OrderCustomer},
+      region:
+        {QueryTables.Filters.InSet,
+         field: :customer_region, provider: QueryTables.Test.OrderCustomer},
+      has_items: QueryTables.Test.HasItems,
+      min_items: QueryTables.Test.MinItems
+    ]
 end
 
 defmodule QueryTables.Test.CustomersGrain do
@@ -110,4 +125,39 @@ defmodule QueryTables.Test.OrderedOrdersTable do
   use QueryTables.Table,
     grain: QueryTables.Test.OrderedOrdersGrain,
     repo: QueryTables.Test.Repo
+end
+
+defmodule QueryTables.Test.HasItems do
+  @moduledoc false
+  # A custom filter written as a correlated `exists`, with no provider join.
+  use QueryTables.Filter
+
+  import Ecto.Query
+
+  @impl true
+  def validate(value, _opts) when is_boolean(value), do: :ok
+  def validate(_value, _opts), do: {:error, :expected_a_boolean}
+
+  @impl true
+  def apply(query, true, _opts, _context), do: where(query, [], exists(subquery(items())))
+  def apply(query, false, _opts, _context), do: where(query, [], not exists(subquery(items())))
+
+  defp items,
+    do:
+      from(i in QueryTables.Test.OrderItem, where: i.order_id == parent_as(:grain).id, select: 1)
+end
+
+defmodule QueryTables.Test.MinItems do
+  @moduledoc false
+  # A custom filter that declares the provider it needs joined.
+  use QueryTables.Filter
+
+  import Ecto.Query
+
+  @impl true
+  def providers(_opts), do: [QueryTables.Test.OrderTotals]
+
+  @impl true
+  def apply(query, min, _opts, _context),
+    do: where(query, [order_totals: t], t.item_count >= ^min)
 end
