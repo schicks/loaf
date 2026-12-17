@@ -24,6 +24,9 @@ defmodule QueryTables.Filters.InSet do
   alias QueryTables.Filters.Source
 
   @impl true
+  def validate_opts(opts), do: Source.check_opts(opts)
+
+  @impl true
   def providers(opts), do: Source.providers(opts)
 
   @impl true

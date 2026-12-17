@@ -1,6 +1,6 @@
 # Query Tables: specification
 
-Status: agreed design, no code yet. Vocabulary is defined in `GLOSSARY.md`; rationale for hard-to-reverse choices is in `docs/adr/`.
+Status: implemented (build order steps 1 to 9); see "Differences from the agreed design" at the end. Vocabulary is defined in `GLOSSARY.md`; rationale for hard-to-reverse choices is in `docs/adr/`.
 
 ## 1. Goals
 
@@ -140,3 +140,18 @@ Unknown attribute, unsortable sort key, unknown filter name, invalid filter valu
 7. Facets: base-query construction, `group_count`, limits and truncation.
 8. `from_params/2`.
 9. Compile-time validation, docs.
+
+## 11. Differences from the agreed design
+
+Where the implementation made a choice the sections above leave open, or departs from them:
+
+- **Filter callbacks take the declared options.** `apply(query, value, opts, context)`, `cast(raw, opts)` and `facets(query, opts, facet_opts, context)`. The sketches in §3.3 had no `opts`, but built-ins such as `DateRange` need their `field:`. `providers/1`, `validate/2` and `validate_opts/1` are additional optional callbacks (`validate/2` lets a Table reject a bad typed value without raising; `validate_opts/1` makes bad declared options a compile error).
+- **Built-in filters name their field** with a required `field:` and an optional `provider:` for an attribute that lives on an Attribute Provider. A filter is active when its Request value is not `nil`; `InSet` with `[]` and `Ilike` with `""` restrict nothing.
+- **`facets/4` returns `{:ok, facets} | {:error, reason}`**, not the bare map, to match `run/3` and §9. It also takes a fourth `opts` argument for `repo:`.
+- **Cursors cover every sort column** and carry a hash of the sort spec, as §6 says, built over an effective sort that ends in the grain key unless the sort already contains it.
+- **A grain's own `select` and `order_by` are discarded**: the selected attributes and the order come from the Request.
+- **Only single-field grain keys** are supported.
+- **`from_params/3`** fixes the params format: `sort` is `name:asc|desc`, the cursor is `after` / `before`, and `page_size` is capped by `max_page_size` (default 100). The core `run/3` has no cap.
+- **Attributes default to `sortable: false`, `selectable: true`.**
+- **Compile-time checks** run in an `@after_compile` hook on the Table, so the modules it refers to must be compiled before it (in one file, define the Grain, providers and filters first).
+

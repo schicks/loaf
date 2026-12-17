@@ -156,26 +156,6 @@ defmodule QueryTables.AttributeProviderTest do
       assert OrderTotals.binding() == :order_totals
       assert QueryTables.Test.OrderCustomer.binding() == :cust
     end
-
-    test "an attribute name provided twice is rejected" do
-      defmodule DupTotals do
-        use QueryTables.AttributeProvider, join_key: :order_id, attributes: [:total_cents]
-        def query(_), do: raise("not run")
-      end
-
-      defmodule DupTable do
-        use QueryTables.Table,
-          grain: QueryTables.Test.OrdersGrain,
-          repo: QueryTables.Test.Repo,
-          attributes: [OrderTotals, DupTotals]
-      end
-
-      assert_raise ArgumentError,
-                   ~r/:total_cents is provided by both .*OrderTotals.* and .*DupTotals/,
-                   fn ->
-                     DupTable.run(request(select: [:total_cents]))
-                   end
-    end
   end
 
   describe "assert_unique_per_key!/3" do

@@ -16,6 +16,18 @@ defmodule QueryTables.Filters.Source do
     end
   end
 
+  # For the built-ins' `validate_opts/1`.
+  def check_opts(opts) do
+    case Keyword.fetch(opts, :field) do
+      {:ok, field} when is_atom(field) and not is_nil(field) ->
+        :ok
+
+      _ ->
+        {:error,
+         "requires a :field option (the attribute or grain field to filter), got: #{inspect(opts)}"}
+    end
+  end
+
   def binding(opts) do
     case Keyword.get(opts, :provider) do
       nil -> :grain

@@ -34,6 +34,7 @@ defmodule QueryTables.Filter do
       raising. Default: every value is valid.
     * `cast/2`: turns a raw params value into a typed one (used by
       `QueryTables.Request.from_params/2`).
+    * `validate_opts/1`: checks the declared options at compile time.
     * `facets/4`: the choices the filter offers, with counts. See
       `QueryTables.Facets`.
   """
@@ -56,7 +57,13 @@ defmodule QueryTables.Filter do
   @callback facets(Ecto.Query.t(), opts :: keyword, facet_opts :: map, context :: term) ::
               Ecto.Query.t()
 
-  @optional_callbacks providers: 1, validate: 2, cast: 2, facets: 4
+  @doc """
+  Optional. Checks the options a Table declares for this filter when the Table
+  compiles; return `{:error, message}` to make a mistake a compile error.
+  """
+  @callback validate_opts(opts :: keyword) :: :ok | {:error, String.t()}
+
+  @optional_callbacks providers: 1, validate: 2, cast: 2, facets: 4, validate_opts: 1
 
   defmacro __using__(_opts) do
     quote do
@@ -86,10 +93,21 @@ defmodule QueryTables.Filter do
     end)
   end
 
+  # `:unavailable` means the compiler cannot say yet (a dependency cycle between
+  # modules being compiled); the check at run time will catch it if it is wrong.
   defp check!(name, module) do
-    unless Code.ensure_loaded?(module) and function_exported?(module, :apply, 4) do
-      raise ArgumentError,
-            "filter #{inspect(name)}: #{inspect(module)} does not implement QueryTables.Filter"
+    case Code.ensure_compiled(module) do
+      {:module, _} ->
+        unless function_exported?(module, :apply, 4) do
+          raise ArgumentError,
+                "filter #{inspect(name)}: #{inspect(module)} does not implement QueryTables.Filter"
+        end
+
+      {:error, :unavailable} ->
+        :ok
+
+      {:error, _} ->
+        raise ArgumentError, "filter #{inspect(name)}: #{inspect(module)} could not be found"
     end
 
     module

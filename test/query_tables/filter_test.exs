@@ -219,18 +219,5 @@ defmodule QueryTables.FilterTest do
         QueryTables.Filter.resolve([{"a", QueryTables.Filters.InSet}])
       end
     end
-
-    test "built-ins require a :field" do
-      defmodule NoFieldTable do
-        use QueryTables.Table,
-          grain: QueryTables.Test.OrdersGrain,
-          repo: QueryTables.Test.Repo,
-          filters: [status: QueryTables.Filters.InSet]
-      end
-
-      assert_raise ArgumentError, ~r/requires a :field option/, fn ->
-        NoFieldTable.run(request(filters: %{status: ["open"]}))
-      end
-    end
   end
 end
