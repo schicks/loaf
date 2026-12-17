@@ -5,22 +5,29 @@ defmodule QueryTables.Table do
       defmodule MyApp.OrderTable do
         use QueryTables.Table,
           grain: MyApp.Tables.Orders,
-          repo: MyApp.Repo
+          repo: MyApp.Repo,
+          attributes: [MyApp.Tables.OrderTotals]
       end
 
       {:ok, page} = MyApp.OrderTable.run(%QueryTables.Request{select: [:status]}, context)
 
   The generated `run/3` takes a `QueryTables.Request`, the caller's context and
-  options. `repo:` overrides the Table's repo for one call.
+  options. `repo:` overrides the Table's repo for one call. `attributes:` lists the
+  Attribute Providers; an attribute name must be unique across the grain and all
+  providers.
   """
 
   defmacro __using__(opts) do
     grain = Keyword.fetch!(opts, :grain)
     repo = Keyword.fetch!(opts, :repo)
+    providers = Keyword.get(opts, :attributes, [])
 
     quote do
       @doc "The Grain module this Table queries."
       def grain, do: unquote(grain)
+
+      @doc "The Attribute Providers joined on demand."
+      def providers, do: unquote(providers)
 
       @doc "The default Ecto repo."
       def repo, do: unquote(repo)
