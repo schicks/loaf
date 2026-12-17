@@ -151,12 +151,18 @@ defmodule QueryTables.TableTest do
                OrdersTable.run(request(filters: %{status: ["open"]}))
     end
 
-    test "sort errors name the offender; sorting itself is not built yet" do
+    test "sort errors name the offender" do
       assert {:error, {:unknown_attribute, :nope}} =
                OrdersTable.run(request(sort: [{:nope, :asc}]))
 
       assert {:error, {:unsortable_attribute, :status}} =
                OrdersTable.run(request(sort: [{:status, :asc}]))
+
+      assert {:error, {:invalid_sort, {:placed_on, :up}}} =
+               OrdersTable.run(request(sort: [{:placed_on, :up}]))
+
+      assert {:error, {:invalid_sort, :placed_on}} =
+               OrdersTable.run(request(sort: [:placed_on]))
     end
 
     test "invalid page size and count" do

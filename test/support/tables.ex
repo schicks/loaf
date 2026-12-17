@@ -2,7 +2,7 @@ defmodule QueryTables.Test.OrdersGrain do
   @moduledoc false
   use QueryTables.Grain,
     key: :id,
-    attributes: [:status, :placed_on, customer_id: [selectable: false]]
+    attributes: [:status, placed_on: [sortable: true], customer_id: [selectable: false]]
 
   import Ecto.Query
 
@@ -18,7 +18,10 @@ end
 
 defmodule QueryTables.Test.OrdersTable do
   @moduledoc false
-  use QueryTables.Table, grain: QueryTables.Test.OrdersGrain, repo: QueryTables.Test.Repo
+  use QueryTables.Table,
+    grain: QueryTables.Test.OrdersGrain,
+    repo: QueryTables.Test.Repo,
+    attributes: [QueryTables.Test.OrderTotals, QueryTables.Test.OrderCustomer]
 end
 
 defmodule QueryTables.Test.CustomersGrain do
@@ -35,4 +38,57 @@ end
 defmodule QueryTables.Test.CustomersTable do
   @moduledoc false
   use QueryTables.Table, grain: QueryTables.Test.CustomersGrain, repo: QueryTables.Test.Repo
+end
+
+defmodule QueryTables.Test.OrderTotals do
+  @moduledoc false
+  # Pre-aggregates the one-to-many items down to one row per order (ADR 0002).
+  use QueryTables.AttributeProvider,
+    join_key: :order_id,
+    attributes: [total_cents: [sortable: true], item_count: [sortable: true]]
+
+  import Ecto.Query
+
+  @impl true
+  def query(_context) do
+    from i in QueryTables.Test.OrderItem,
+      group_by: i.order_id,
+      select: %{
+        order_id: i.order_id,
+        total_cents: type(sum(i.quantity * i.unit_price_cents), :integer),
+        item_count: count(i.id)
+      }
+  end
+end
+
+defmodule QueryTables.Test.OrderCustomer do
+  @moduledoc false
+  use QueryTables.AttributeProvider,
+    join_key: :order_id,
+    binding: :cust,
+    attributes: [:customer_name, customer_region: [sortable: true]]
+
+  import Ecto.Query
+
+  @impl true
+  def query(_context) do
+    from o in QueryTables.Test.Order,
+      join: c in QueryTables.Test.Customer,
+      on: c.id == o.customer_id,
+      select: %{order_id: o.id, customer_name: c.name, customer_region: c.region}
+  end
+end
+
+defmodule QueryTables.Test.FannedOutItems do
+  @moduledoc false
+  # Deliberately violates ADR 0002: one row per item, not per order.
+  use QueryTables.AttributeProvider,
+    join_key: :order_id,
+    attributes: [sku: [sortable: true]]
+
+  import Ecto.Query
+
+  @impl true
+  def query(_context),
+    do: from(i in QueryTables.Test.OrderItem, select: %{order_id: i.order_id, sku: i.sku})
 end
