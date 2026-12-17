@@ -1,8 +1,10 @@
-# Toolchain and tasks for mesa. `mise install` provisions Erlang/Elixir;
+# Toolchain and tasks for mesa. `mise install` provisions Erlang, Elixir and gh;
 # Postgres comes from the OS package manager (see scripts/postgres.sh).
 [tools]
 erlang = "27"
 elixir = "1.18"
+# GitHub CLI; gh stack (stacked PRs) needs 2.90+, so track the latest release.
+gh = "latest"
 
 [env]
 LANG = "C.UTF-8"
