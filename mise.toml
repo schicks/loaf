@@ -1,0 +1,31 @@
+# Toolchain and tasks for query-tables. `mise install` provisions Erlang/Elixir;
+# Postgres comes from the OS package manager (see scripts/postgres.sh).
+[tools]
+erlang = "27"
+elixir = "1.18"
+
+[env]
+LANG = "C.UTF-8"
+ELIXIR_ERL_OPTIONS = "+fnu"
+# Test database connection, read by config/test.exs once the Mix project exists.
+PGHOST = "localhost"
+PGPORT = "5432"
+PGUSER = "postgres"
+PGPASSWORD = "postgres"
+
+[tasks.setup]
+description = "Install tools, start Postgres, fetch deps"
+run = "scripts/bootstrap.sh"
+
+[tasks."db:start"]
+description = "Start a local Postgres for tests"
+run = "scripts/postgres.sh start"
+
+[tasks."db:stop"]
+description = "Stop the local Postgres"
+run = "scripts/postgres.sh stop"
+
+[tasks.test]
+description = "Run the test suite against local Postgres"
+depends = ["db:start"]
+run = "mix test"
