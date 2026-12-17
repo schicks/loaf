@@ -1,4 +1,4 @@
-defmodule Mesa.Test.Fixtures do
+defmodule Loaf.Test.Fixtures do
   @moduledoc """
   Small realistic data for tests: customers, their orders, and order items.
 
@@ -6,7 +6,7 @@ defmodule Mesa.Test.Fixtures do
   **Attribute Provider** later: it must pre-aggregate to one row per order.
   """
 
-  alias Mesa.Test.{Customer, Order, OrderItem, Repo}
+  alias Loaf.Test.{Customer, Order, OrderItem, Repo}
 
   def customer!(attrs \\ %{}) do
     n = System.unique_integer([:positive])

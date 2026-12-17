@@ -1,4 +1,4 @@
-defmodule Mesa.Test.Customer do
+defmodule Loaf.Test.Customer do
   @moduledoc false
   use Ecto.Schema
 
@@ -10,25 +10,25 @@ defmodule Mesa.Test.Customer do
   end
 end
 
-defmodule Mesa.Test.Order do
+defmodule Loaf.Test.Order do
   @moduledoc false
   use Ecto.Schema
 
   schema "orders" do
-    belongs_to :customer, Mesa.Test.Customer
+    belongs_to :customer, Loaf.Test.Customer
     field :status, :string
     field :placed_on, :date
-    has_many :items, Mesa.Test.OrderItem
+    has_many :items, Loaf.Test.OrderItem
     timestamps(type: :utc_datetime)
   end
 end
 
-defmodule Mesa.Test.OrderItem do
+defmodule Loaf.Test.OrderItem do
   @moduledoc false
   use Ecto.Schema
 
   schema "order_items" do
-    belongs_to :order, Mesa.Test.Order
+    belongs_to :order, Loaf.Test.Order
     field :sku, :string
     field :quantity, :integer
     field :unit_price_cents, :integer

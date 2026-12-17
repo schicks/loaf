@@ -1,12 +1,12 @@
-defmodule Mesa.MixProject do
+defmodule Loaf.MixProject do
   use Mix.Project
 
   @version "0.1.0"
-  @source_url "https://github.com/schicks/mesa"
+  @source_url "https://github.com/schicks/loaf"
 
   def project do
     [
-      app: :mesa,
+      app: :loaf,
       version: @version,
       elixir: "~> 1.15",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -52,19 +52,19 @@ defmodule Mesa.MixProject do
       source_ref: "v#{@version}",
       extras: ["README.md", "CHANGELOG.md", "GLOSSARY.md", "docs/spec.md", "docs/releasing.md"],
       groups_for_modules: [
-        Core: [Mesa, Mesa.Table, Mesa.Request, Mesa.Page],
+        Core: [Loaf, Loaf.Table, Loaf.Request, Loaf.Page],
         "Building blocks": [
-          Mesa.Grain,
-          Mesa.AttributeProvider,
-          Mesa.Attribute,
-          Mesa.Filter,
-          Mesa.Facets
+          Loaf.Grain,
+          Loaf.AttributeProvider,
+          Loaf.Attribute,
+          Loaf.Filter,
+          Loaf.Facets
         ],
         "Built-in filters": [
-          Mesa.Filters.InSet,
-          Mesa.Filters.Ilike,
-          Mesa.Filters.DateRange,
-          Mesa.Filters.NumericRange
+          Loaf.Filters.InSet,
+          Loaf.Filters.Ilike,
+          Loaf.Filters.DateRange,
+          Loaf.Filters.NumericRange
         ]
       ]
     ]

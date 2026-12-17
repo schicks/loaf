@@ -1,7 +1,7 @@
-defmodule Mesa.SmokeTest do
-  use Mesa.DataCase, async: true
+defmodule Loaf.SmokeTest do
+  use Loaf.DataCase, async: true
 
-  alias Mesa.Test.{Customer, Order}
+  alias Loaf.Test.{Customer, Order}
 
   test "round-trips rows through the test Repo" do
     customer = customer!(%{name: "Acme"})

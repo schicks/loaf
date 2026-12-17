@@ -1,4 +1,4 @@
-defmodule Mesa.Test.SQL do
+defmodule Loaf.Test.SQL do
   @moduledoc false
 
   @doc "Runs `fun`, returning its result and the SQL of every query the calling process ran."
@@ -8,7 +8,7 @@ defmodule Mesa.Test.SQL do
 
     :telemetry.attach(
       id,
-      [:mesa, :test, :repo, :query],
+      [:loaf, :test, :repo, :query],
       fn _event, _measurements, %{query: sql}, _config ->
         if self() == me, do: send(me, {id, sql})
       end,

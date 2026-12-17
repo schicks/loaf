@@ -1,4 +1,4 @@
-{:ok, _} = Mesa.Test.Repo.start_link()
-Ecto.Adapters.SQL.Sandbox.mode(Mesa.Test.Repo, :manual)
+{:ok, _} = Loaf.Test.Repo.start_link()
+Ecto.Adapters.SQL.Sandbox.mode(Loaf.Test.Repo, :manual)
 
 ExUnit.start()

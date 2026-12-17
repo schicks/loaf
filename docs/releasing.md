@@ -1,10 +1,10 @@
 # Releasing
 
-Releases go to [Hex](https://hex.pm/packages/mesa) from CI when you publish a GitHub release. Nothing is published from a laptop.
+Releases go to [Hex](https://hex.pm/packages/loaf) from CI when you publish a GitHub release. Nothing is published from a laptop.
 
 ## One-time setup
 
-1. **Check the name is free.** `mesa` was unclaimed on hex.pm when this was written (<https://hex.pm/api/packages/mesa> answered 404). Check again right before the first release, since the first publish claims the name: `mix hex.search mesa` or open <https://hex.pm/packages/mesa>.
+1. **Check the name is free.** `loaf` was unclaimed on hex.pm when this was written (<https://hex.pm/api/packages/loaf> answered 404). Check again right before the first release, since the first publish claims the name: `mix hex.search loaf` or open <https://hex.pm/packages/loaf>.
 2. **Hex account.** You need a hex.pm account with a verified email (`mix hex.user register`, then `mix hex.user auth`).
 3. **Create an API key for CI** on your machine:
 
@@ -46,4 +46,4 @@ mix run --no-start scripts/release_check.exs v0.1.0
 ## If something goes wrong
 
 - **A check fails before publishing.** Nothing reached Hex. Delete the GitHub release and tag, fix the problem on `main`, and create the release again.
-- **Published by mistake.** Hex allows replacing a version only for one hour (`mix hex.publish --replace`); after that use `mix hex.retire mesa x.y.z <reason>` and release a fixed version. Only the owner can do this from their own machine.
+- **Published by mistake.** Hex allows replacing a version only for one hour (`mix hex.publish --replace`); after that use `mix hex.retire loaf x.y.z <reason>` and release a fixed version. Only the owner can do this from their own machine.

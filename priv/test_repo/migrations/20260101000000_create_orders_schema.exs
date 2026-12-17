@@ -1,4 +1,4 @@
-defmodule Mesa.Test.Repo.Migrations.CreateOrdersSchema do
+defmodule Loaf.Test.Repo.Migrations.CreateOrdersSchema do
   use Ecto.Migration
 
   def change do

@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues live in GitHub Issues for `schicks/mesa` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues for `schicks/loaf` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
