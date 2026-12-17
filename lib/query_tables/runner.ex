@@ -4,7 +4,7 @@ defmodule QueryTables.Runner do
 
   import Ecto.Query
 
-  alias QueryTables.{Attributes, Cursor, Page, Request}
+  alias QueryTables.{Attributes, Cursor, Keyset, Page, Request}
 
   def run(table, %Request{} = request, context, opts) do
     grain = table.grain()
@@ -17,24 +17,26 @@ defmodule QueryTables.Runner do
          {:ok, selected} <- select_attributes(attributes, request.select),
          :ok <- validate_filters(request.filters),
          {:ok, sort} <- validate_sort(attributes, request.sort),
-         {:ok, cursor} <- decode_cursor(request.cursor, sort, key) do
+         columns = with_key_tiebreak(sort, key),
+         {:ok, cursor} <- decode_cursor(request.cursor, columns) do
       base = base_query(grain, context)
-      plan = %{key: key, selected: selected, sort: sort, context: context}
+      plan = %{key: key, selected: selected, columns: columns, context: context}
 
       fetch(repo, base, plan, request, cursor)
     end
   end
 
   defp fetch(repo, base, plan, request, cursor) do
-    %{key: key, sort: sort} = plan
+    %{key: key, columns: columns} = plan
     direction = direction(cursor)
     limit = request.page_size + 1
+    output = Enum.uniq([key | for({_source, name} <- plan.selected, do: name)])
 
     rows =
       base
       |> with_attributes(plan)
-      |> keyset(key, cursor)
-      |> order(plan, direction)
+      |> seek(columns, cursor)
+      |> Keyset.order(columns, direction)
       |> limit(^limit)
       |> repo.all()
 
@@ -43,38 +45,38 @@ defmodule QueryTables.Runner do
 
     {:ok,
      %Page{
-       rows: rows,
+       # Cursors are built from the raw rows, which also carry the sort columns
+       # that were fetched without being asked for.
+       rows: Enum.map(rows, &Map.take(&1, output)),
        total: total(repo, base, request.count),
        has_more: has_more,
-       next_cursor: if(sort == [], do: next_cursor(rows, key, direction, has_more)),
-       prev_cursor: if(sort == [], do: prev_cursor(rows, key, direction, cursor, has_more))
+       next_cursor: next_cursor(rows, columns, direction, has_more),
+       prev_cursor: prev_cursor(rows, columns, direction, cursor, has_more)
      }}
   rescue
-    # A token that decodes but carries a value of the wrong type for the key.
+    # A token that decodes but carries a value of the wrong type for a column.
     _ in [Ecto.Query.CastError, DBConnection.EncodeError] ->
       {:error, :invalid_cursor}
   end
 
   # Selects the grain's attributes (and always its key), then joins each provider
-  # that is needed for a selected attribute or a sort key, once, and merges in its
-  # selected attributes. Providers nothing refers to are never joined.
+  # that is needed for a selected attribute or a sort column, once, and merges in
+  # its attributes. Sort columns are fetched even when not selected so that
+  # cursors can be built from them. Providers nothing refers to are never joined.
   defp with_attributes(query, plan) do
-    %{key: key, selected: selected, sort: sort, context: context} = plan
+    %{key: key, selected: selected, columns: columns, context: context} = plan
 
-    selected_by_source = Enum.group_by(selected, &elem(&1, 0), &elem(&1, 1))
-    grain_fields = Enum.uniq([key | Map.get(selected_by_source, :grain, [])])
-
-    needed =
-      (Enum.map(selected, &elem(&1, 0)) ++ Enum.map(sort, &elem(&1, 0)))
-      |> Enum.reject(&(&1 == :grain))
-      |> Enum.uniq()
+    wanted = selected ++ Enum.map(columns, fn {source, name, _dir} -> {source, name} end)
+    fields_by_source = wanted |> Enum.uniq() |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    grain_fields = Enum.uniq([key | Map.get(fields_by_source, :grain, [])])
+    providers = wanted |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 == :grain)) |> Enum.uniq()
 
     query = select(query, [grain: g], map(g, ^grain_fields))
 
-    Enum.reduce(needed, query, fn provider, query ->
+    Enum.reduce(providers, query, fn provider, query ->
       binding = provider.binding()
       join_key = provider.join_key()
-      fields = Map.get(selected_by_source, provider, [])
+      fields = Map.fetch!(fields_by_source, provider)
       subquery = provider.query(context)
 
       query
@@ -82,31 +84,20 @@ defmodule QueryTables.Runner do
         as: ^binding,
         on: field(p, ^join_key) == field(g, ^key)
       )
-      |> merge_fields(binding, fields)
+      |> select_merge([{^binding, p}], map(p, ^fields))
     end)
   end
 
-  defp merge_fields(query, _binding, []), do: query
-
-  defp merge_fields(query, binding, fields),
-    do: select_merge(query, [{^binding, p}], map(p, ^fields))
-
-  # Requested sort first, nulls last in both directions, then the grain key as the
-  # final tiebreaker (ADR 0003). Paging backward by cursor only happens without a
-  # sort, and just reverses the key order.
-  defp order(query, %{key: key}, :backward),
-    do: order_by(query, [grain: g], desc: field(g, ^key))
-
-  defp order(query, %{key: key, sort: sort}, :forward) do
-    query =
-      Enum.reduce(sort, query, fn {source, field, dir}, query ->
-        binding = if source == :grain, do: :grain, else: source.binding()
-        dir = if dir == :asc, do: :asc_nulls_last, else: :desc_nulls_last
-        order_by(query, [{^dir, field(as(^binding), ^field)}])
-      end)
-
-    order_by(query, [grain: g], asc: field(g, ^key))
+  # The requested sort, then the grain key as the final tiebreaker (ADR 0003),
+  # unless the sort already includes the key.
+  defp with_key_tiebreak(sort, key) do
+    if Enum.any?(sort, fn {source, name, _dir} -> source == :grain and name == key end),
+      do: sort,
+      else: sort ++ [{:grain, key, :asc}]
   end
+
+  defp seek(query, _columns, nil), do: query
+  defp seek(query, columns, {kind, values}), do: Keyset.seek(query, columns, values, kind)
 
   defp base_query(grain, context) do
     query = grain.base_query(context)
@@ -123,14 +114,6 @@ defmodule QueryTables.Runner do
   defp total(_repo, _base, :none), do: nil
   defp total(repo, base, :exact), do: base |> exclude(:order_by) |> repo.aggregate(:count)
 
-  defp keyset(query, _key, nil), do: query
-
-  defp keyset(query, key, {:after, [value]}),
-    do: where(query, [grain: g], field(g, ^key) > ^value)
-
-  defp keyset(query, key, {:before, [value]}),
-    do: where(query, [grain: g], field(g, ^key) < ^value)
-
   defp direction({:before, _}), do: :backward
   defp direction(_), do: :forward
 
@@ -142,20 +125,27 @@ defmodule QueryTables.Runner do
 
   # Paging forward: a next page exists iff we over-fetched; a previous page
   # exists iff we arrived via a cursor. Paging backward is the mirror image.
-  defp next_cursor([], _key, _direction, _has_more), do: nil
-  defp next_cursor(rows, key, :forward, true), do: boundary(List.last(rows), key)
-  defp next_cursor(_rows, _key, :forward, false), do: nil
-  defp next_cursor(rows, key, :backward, _has_more), do: boundary(List.last(rows), key)
+  defp next_cursor([], _columns, _direction, _has_more), do: nil
+  defp next_cursor(rows, columns, :forward, true), do: boundary(List.last(rows), columns)
+  defp next_cursor(_rows, _columns, :forward, false), do: nil
+  defp next_cursor(rows, columns, :backward, _has_more), do: boundary(List.last(rows), columns)
 
-  defp prev_cursor([], _key, _direction, _cursor, _has_more), do: nil
-  defp prev_cursor(_rows, _key, :forward, nil, _has_more), do: nil
-  defp prev_cursor(rows, key, :forward, _cursor, _has_more), do: boundary(hd(rows), key)
-  defp prev_cursor(rows, key, :backward, _cursor, true), do: boundary(hd(rows), key)
-  defp prev_cursor(_rows, _key, :backward, _cursor, false), do: nil
+  defp prev_cursor([], _columns, _direction, _cursor, _has_more), do: nil
+  defp prev_cursor(_rows, _columns, :forward, nil, _has_more), do: nil
+  defp prev_cursor(rows, columns, :forward, _cursor, _has_more), do: boundary(hd(rows), columns)
+  defp prev_cursor(rows, columns, :backward, _cursor, true), do: boundary(hd(rows), columns)
+  defp prev_cursor(_rows, _columns, :backward, _cursor, false), do: nil
 
   # A token is just a position; the caller chooses `{:after, token}` or
   # `{:before, token}` when using it.
-  defp boundary(row, key), do: Cursor.encode([Map.fetch!(row, key)], [{key, :asc}])
+  defp boundary(row, columns),
+    do:
+      Cursor.encode(
+        Enum.map(columns, fn {_, name, _} -> Map.fetch!(row, name) end),
+        spec(columns)
+      )
+
+  defp spec(columns), do: Enum.map(columns, fn {_source, name, dir} -> {name, dir} end)
 
   defp validate_page_size(n) when is_integer(n) and n > 0, do: :ok
   defp validate_page_size(n), do: {:error, {:invalid_page_size, n}}
@@ -198,26 +188,22 @@ defmodule QueryTables.Runner do
         {:halt, {:error, {:invalid_sort, other}}}
     end)
     |> case do
-      {:ok, acc} -> {:ok, Enum.reverse(acc)}
+      # The first mention of an attribute wins.
+      {:ok, acc} -> {:ok, acc |> Enum.reverse() |> Enum.uniq_by(&elem(&1, 1))}
       error -> error
     end
   end
 
   defp validate_sort(_attributes, other), do: {:error, {:invalid_sort, other}}
 
-  defp decode_cursor(nil, _sort, _key), do: {:ok, nil}
+  defp decode_cursor(nil, _columns), do: {:ok, nil}
 
-  # Cursors over a custom sort need the multi-key keyset predicate (build order
-  # step 4); until then only the plain key order can be paged by cursor.
-  defp decode_cursor({kind, _token}, [_ | _], _key) when kind in [:after, :before],
-    do: {:error, {:unsupported, :cursor_with_sort}}
-
-  defp decode_cursor({kind, token}, [], key) when kind in [:after, :before] do
-    case Cursor.decode(token, [{key, :asc}]) do
-      {:ok, [_] = values} -> {:ok, {kind, values}}
+  defp decode_cursor({kind, token}, columns) when kind in [:after, :before] do
+    case Cursor.decode(token, spec(columns)) do
+      {:ok, values} when length(values) == length(columns) -> {:ok, {kind, values}}
       _ -> {:error, :invalid_cursor}
     end
   end
 
-  defp decode_cursor(_other, _sort, _key), do: {:error, :invalid_cursor}
+  defp decode_cursor(_other, _columns), do: {:error, :invalid_cursor}
 end
