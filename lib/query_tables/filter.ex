@@ -34,6 +34,8 @@ defmodule QueryTables.Filter do
       raising. Default: every value is valid.
     * `cast/2`: turns a raw params value into a typed one (used by
       `QueryTables.Request.from_params/2`).
+    * `facets/4`: the choices the filter offers, with counts. See
+      `QueryTables.Facets`.
   """
 
   @callback apply(Ecto.Query.t(), value :: term, opts :: keyword, context :: term) ::
@@ -42,7 +44,19 @@ defmodule QueryTables.Filter do
   @callback validate(value :: term, opts :: keyword) :: :ok | {:error, term}
   @callback cast(raw :: term, opts :: keyword) :: {:ok, term} | {:error, term}
 
-  @optional_callbacks providers: 1, validate: 2, cast: 2
+  @doc """
+  Optional. Offers Facets: returns a query selecting `%{value:, label:, count:}`.
+
+  `query` is the Request's rows minus this filter's own value, with the grain's
+  scoping and every other active filter applied, plus this filter's providers
+  (ADR 0005). `facet_opts` is `request.facet_opts[name]` (a map; `:limit` is
+  taken by the library, `:search` and anything else is yours). The library
+  applies the limit, so do not. See `QueryTables.Facets.group_count/3`.
+  """
+  @callback facets(Ecto.Query.t(), opts :: keyword, facet_opts :: map, context :: term) ::
+              Ecto.Query.t()
+
+  @optional_callbacks providers: 1, validate: 2, cast: 2, facets: 4
 
   defmacro __using__(_opts) do
     quote do

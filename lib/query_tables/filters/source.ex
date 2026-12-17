@@ -24,4 +24,8 @@ defmodule QueryTables.Filters.Source do
   end
 
   def providers(opts), do: opts |> Keyword.get(:provider) |> List.wrap()
+
+  @doc false
+  # Makes `%`, `_` and `\\` in user input match literally in LIKE/ILIKE.
+  def escape_like(value), do: String.replace(value, ["\\", "%", "_"], &("\\" <> &1))
 end
