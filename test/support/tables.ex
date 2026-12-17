@@ -92,3 +92,22 @@ defmodule QueryTables.Test.FannedOutItems do
   def query(_context),
     do: from(i in QueryTables.Test.OrderItem, select: %{order_id: i.order_id, sku: i.sku})
 end
+
+defmodule QueryTables.Test.OrderedOrdersGrain do
+  @moduledoc false
+  # A base query that sorts and selects on its own; both must be discarded.
+  use QueryTables.Grain, key: :id, attributes: [:status]
+
+  import Ecto.Query
+
+  @impl true
+  def base_query(_context),
+    do: from(o in QueryTables.Test.Order, as: :grain, order_by: [desc: o.id], select: o.status)
+end
+
+defmodule QueryTables.Test.OrderedOrdersTable do
+  @moduledoc false
+  use QueryTables.Table,
+    grain: QueryTables.Test.OrderedOrdersGrain,
+    repo: QueryTables.Test.Repo
+end

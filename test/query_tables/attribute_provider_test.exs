@@ -19,32 +19,10 @@ defmodule QueryTables.AttributeProviderTest do
     %{o1: o1.id, o2: o2.id, o3: o3.id, o4: o4.id}
   end
 
-  # Runs the request, returning the page and the SQL of the page query.
+  # Runs the request, returning the result and the SQL of the page query.
   defp run_with_sql(request) do
-    me = self()
-    id = {__MODULE__, make_ref()}
-
-    :telemetry.attach(
-      id,
-      [:query_tables, :test, :repo, :query],
-      fn _event, _measurements, %{query: sql}, _config ->
-        if self() == me, do: send(me, {:sql, sql})
-      end,
-      nil
-    )
-
-    result = OrdersTable.run(request)
-    :telemetry.detach(id)
-
-    {result, Enum.find(drain_sql(), &String.contains?(&1, "LIMIT")) || flunk("no page query ran")}
-  end
-
-  defp drain_sql(acc \\ []) do
-    receive do
-      {:sql, sql} -> drain_sql([sql | acc])
-    after
-      0 -> Enum.reverse(acc)
-    end
+    {result, sqls} = QueryTables.Test.SQL.capture(fn -> OrdersTable.run(request) end)
+    {result, Enum.find(sqls, &String.contains?(&1, "LIMIT")) || flunk("no page query ran")}
   end
 
   describe "selecting provider attributes" do

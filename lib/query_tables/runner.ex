@@ -19,21 +19,21 @@ defmodule QueryTables.Runner do
          {:ok, sort} <- validate_sort(attributes, request.sort),
          columns = with_key_tiebreak(sort, key),
          {:ok, cursor} <- decode_cursor(request.cursor, columns) do
-      base = base_query(grain, context)
+      filtered = filtered_query(grain, context, request)
       plan = %{key: key, selected: selected, columns: columns, context: context}
 
-      fetch(repo, base, plan, request, cursor)
+      fetch(repo, filtered, plan, request, cursor)
     end
   end
 
-  defp fetch(repo, base, plan, request, cursor) do
+  defp fetch(repo, filtered, plan, request, cursor) do
     %{key: key, columns: columns} = plan
     direction = direction(cursor)
     limit = request.page_size + 1
     output = Enum.uniq([key | for({_source, name} <- plan.selected, do: name)])
 
     rows =
-      base
+      filtered
       |> with_attributes(plan)
       |> seek(columns, cursor)
       |> Keyset.order(columns, direction)
@@ -48,7 +48,7 @@ defmodule QueryTables.Runner do
        # Cursors are built from the raw rows, which also carry the sort columns
        # that were fetched without being asked for.
        rows: Enum.map(rows, &Map.take(&1, output)),
-       total: total(repo, base, request.count),
+       total: total(repo, filtered, request.count),
        has_more: has_more,
        next_cursor: next_cursor(rows, columns, direction, has_more),
        prev_cursor: prev_cursor(rows, columns, direction, cursor, has_more)
@@ -99,7 +99,13 @@ defmodule QueryTables.Runner do
   defp seek(query, _columns, nil), do: query
   defp seek(query, columns, {kind, values}), do: Keyset.seek(query, columns, values, kind)
 
-  defp base_query(grain, context) do
+  # The rows a request is about: the grain's scoped base query and the request's
+  # filters. The page query and the count query both start from this one function
+  # (ADR 0004), so the total cannot drift from the page's filtering. It carries no
+  # select, no sort and none of the joins that only selecting or sorting need:
+  # any select or order_by on the grain's base query is discarded, since sorting
+  # comes from the request.
+  defp filtered_query(grain, context, _request) do
     query = grain.base_query(context)
 
     unless Ecto.Query.has_named_binding?(query, :grain) do
@@ -108,11 +114,11 @@ defmodule QueryTables.Runner do
               "(for example `from o in Order, as: :grain`)"
     end
 
-    exclude(query, :select)
+    query |> exclude(:select) |> exclude(:order_by)
   end
 
-  defp total(_repo, _base, :none), do: nil
-  defp total(repo, base, :exact), do: base |> exclude(:order_by) |> repo.aggregate(:count)
+  defp total(_repo, _filtered, :none), do: nil
+  defp total(repo, filtered, :exact), do: repo.aggregate(filtered, :count)
 
   defp direction({:before, _}), do: :backward
   defp direction(_), do: :forward

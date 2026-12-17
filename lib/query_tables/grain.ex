@@ -19,6 +19,9 @@ defmodule QueryTables.Grain do
   `base_query/1` receives the caller's context and may pre-scope the rows
   (tenant, soft-delete). It must bind the root as the named binding `:grain`.
 
+  Any `select` or `order_by` on the base query is discarded: the selected
+  attributes and the order come from the request.
+
   Only single-field keys are supported so far.
   """
 
