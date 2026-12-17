@@ -15,19 +15,39 @@ defmodule QueryTables.Table do
 
       {:ok, page} = MyApp.OrderTable.run(%QueryTables.Request{select: [:status]}, context)
 
-  The generated `run/3` takes a `QueryTables.Request`, the caller's context and
-  options. `repo:` overrides the Table's repo for one call. `attributes:` lists the
-  Attribute Providers; an attribute name must be unique across the grain and all
-  providers.
+  `run/3` takes a `QueryTables.Request`, the caller's context and options, and
+  returns `{:ok, %QueryTables.Page{}}` or `{:error, reason}`. `repo:` in the options
+  overrides the Table's repo for one call.
+
+    * `grain:` (required): a module using `QueryTables.Grain`.
+    * `repo:` (required): the default `Ecto.Repo`.
+    * `attributes:`: Attribute Providers (`QueryTables.AttributeProvider`), joined
+      only when something needs them. An attribute name must be unique across the
+      grain and all providers.
+    * `filters:`: named `QueryTables.Filter`s as `name: Module` or
+      `name: {Module, opts}`, applied in order and AND-ed.
+
+  Also generated: `facets/4`, and introspection with `grain/0`, `providers/0`,
+  `attributes/0`, `filters/0` and `repo/0`.
+
+  The wiring is checked when the Table compiles, and a mistake is a compile error
+  naming the offender: a grain or provider that is not one, an attribute name
+  provided twice, a filter module that does not implement `QueryTables.Filter`, a
+  duplicate filter name, bad filter options (a built-in without its `:field`), or
+  two providers sharing a binding. Modules a Table refers to must be compiled
+  first, so in a single file define the Grain, providers and filters before the
+  Table that uses them.
   """
 
   defmacro __using__(opts) do
-    grain = Keyword.fetch!(opts, :grain)
-    repo = Keyword.fetch!(opts, :repo)
+    grain = fetch_option!(opts, :grain, __CALLER__)
+    repo = fetch_option!(opts, :repo, __CALLER__)
     providers = Keyword.get(opts, :attributes, [])
     filters = Keyword.get(opts, :filters, [])
 
     quote do
+      @after_compile QueryTables.Table
+
       @doc "The Grain module this Table queries."
       def grain, do: unquote(grain)
 
@@ -72,5 +92,33 @@ defmodule QueryTables.Table do
         QueryTables.Runner.run(__MODULE__, request, context, opts)
       end
     end
+  end
+
+  defp fetch_option!(opts, key, caller) do
+    case Keyword.fetch(opts, key) do
+      {:ok, value} ->
+        value
+
+      :error ->
+        raise CompileError,
+          file: caller.file,
+          line: caller.line,
+          description: "use QueryTables.Table requires #{inspect(key)}"
+    end
+  end
+
+  @doc false
+  def __after_compile__(env, _bytecode) do
+    module = env.module
+    QueryTables.Validate.table!(module.grain(), module.providers(), module.filters())
+  rescue
+    error in ArgumentError ->
+      reraise CompileError,
+              [
+                file: env.file,
+                line: env.line,
+                description: "#{inspect(env.module)}: #{error.message}"
+              ],
+              __STACKTRACE__
   end
 end

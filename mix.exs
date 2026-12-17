@@ -9,7 +9,16 @@ defmodule QueryTables.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       deps: deps(),
-      aliases: aliases()
+      aliases: aliases(),
+      description:
+        "A standard query pattern for CRUD apps: filters, facets, keyset pagination and a total count, composed from Ecto queries.",
+      package: [
+        licenses: ["MIT"],
+        links: %{"GitHub" => "https://github.com/schicks/query-tables"},
+        files: ~w(lib mix.exs README.md LICENSE GLOSSARY.md docs/spec.md docs/adr)
+      ],
+      source_url: "https://github.com/schicks/query-tables",
+      docs: docs()
     ]
   end
 
@@ -24,7 +33,31 @@ defmodule QueryTables.MixProject do
     [
       {:ecto, "~> 3.12"},
       {:ecto_sql, "~> 3.12"},
-      {:postgrex, ">= 0.0.0", only: [:dev, :test]}
+      {:postgrex, ">= 0.0.0", only: [:dev, :test]},
+      {:ex_doc, "~> 0.34", only: :dev, runtime: false}
+    ]
+  end
+
+  defp docs do
+    [
+      main: "readme",
+      extras: ["README.md", "GLOSSARY.md", "docs/spec.md"],
+      groups_for_modules: [
+        Core: [QueryTables, QueryTables.Table, QueryTables.Request, QueryTables.Page],
+        "Building blocks": [
+          QueryTables.Grain,
+          QueryTables.AttributeProvider,
+          QueryTables.Attribute,
+          QueryTables.Filter,
+          QueryTables.Facets
+        ],
+        "Built-in filters": [
+          QueryTables.Filters.InSet,
+          QueryTables.Filters.Ilike,
+          QueryTables.Filters.DateRange,
+          QueryTables.Filters.NumericRange
+        ]
+      ]
     ]
   end
 

@@ -16,32 +16,6 @@ defmodule QueryTables.Test.OrdersGrain do
   def base_query(_context), do: from(o in Order, as: :grain)
 end
 
-defmodule QueryTables.Test.OrdersTable do
-  @moduledoc false
-  use QueryTables.Table,
-    grain: QueryTables.Test.OrdersGrain,
-    repo: QueryTables.Test.Repo,
-    attributes: [QueryTables.Test.OrderTotals, QueryTables.Test.OrderCustomer],
-    filters: [
-      status: {QueryTables.Filters.InSet, field: :status},
-      placed: {QueryTables.Filters.DateRange, field: :placed_on},
-      total:
-        {QueryTables.Filters.NumericRange,
-         field: :total_cents, provider: QueryTables.Test.OrderTotals},
-      customer:
-        {QueryTables.Filters.Ilike,
-         field: :customer_name, provider: QueryTables.Test.OrderCustomer},
-      region:
-        {QueryTables.Filters.InSet,
-         field: :customer_region, provider: QueryTables.Test.OrderCustomer},
-      customer_ids: {QueryTables.Filters.InSet, field: :customer_id, type: :integer},
-      customer_id: QueryTables.Test.CustomerId,
-      customer_choice: QueryTables.Test.CustomerChoice,
-      has_items: QueryTables.Test.HasItems,
-      min_items: QueryTables.Test.MinItems
-    ]
-end
-
 defmodule QueryTables.Test.CustomersGrain do
   @moduledoc false
   # A string key, to check that cursors are not integer-specific.
@@ -51,11 +25,6 @@ defmodule QueryTables.Test.CustomersGrain do
 
   @impl true
   def base_query(_context), do: from(c in QueryTables.Test.Customer, as: :grain)
-end
-
-defmodule QueryTables.Test.CustomersTable do
-  @moduledoc false
-  use QueryTables.Table, grain: QueryTables.Test.CustomersGrain, repo: QueryTables.Test.Repo
 end
 
 defmodule QueryTables.Test.OrderTotals do
@@ -121,13 +90,6 @@ defmodule QueryTables.Test.OrderedOrdersGrain do
   @impl true
   def base_query(_context),
     do: from(o in QueryTables.Test.Order, as: :grain, order_by: [desc: o.id], select: o.status)
-end
-
-defmodule QueryTables.Test.OrderedOrdersTable do
-  @moduledoc false
-  use QueryTables.Table,
-    grain: QueryTables.Test.OrderedOrdersGrain,
-    repo: QueryTables.Test.Repo
 end
 
 defmodule QueryTables.Test.HasItems do
@@ -208,4 +170,42 @@ defmodule QueryTables.Test.CustomerChoice do
       order_by: [desc: count(r.customer_id), asc: c.name],
       select: %{value: c.id, label: c.name, count: count(r.customer_id)}
   end
+end
+
+defmodule QueryTables.Test.OrdersTable do
+  @moduledoc false
+  use QueryTables.Table,
+    grain: QueryTables.Test.OrdersGrain,
+    repo: QueryTables.Test.Repo,
+    attributes: [QueryTables.Test.OrderTotals, QueryTables.Test.OrderCustomer],
+    filters: [
+      status: {QueryTables.Filters.InSet, field: :status},
+      placed: {QueryTables.Filters.DateRange, field: :placed_on},
+      total:
+        {QueryTables.Filters.NumericRange,
+         field: :total_cents, provider: QueryTables.Test.OrderTotals},
+      customer:
+        {QueryTables.Filters.Ilike,
+         field: :customer_name, provider: QueryTables.Test.OrderCustomer},
+      region:
+        {QueryTables.Filters.InSet,
+         field: :customer_region, provider: QueryTables.Test.OrderCustomer},
+      customer_ids: {QueryTables.Filters.InSet, field: :customer_id, type: :integer},
+      customer_id: QueryTables.Test.CustomerId,
+      customer_choice: QueryTables.Test.CustomerChoice,
+      has_items: QueryTables.Test.HasItems,
+      min_items: QueryTables.Test.MinItems
+    ]
+end
+
+defmodule QueryTables.Test.CustomersTable do
+  @moduledoc false
+  use QueryTables.Table, grain: QueryTables.Test.CustomersGrain, repo: QueryTables.Test.Repo
+end
+
+defmodule QueryTables.Test.OrderedOrdersTable do
+  @moduledoc false
+  use QueryTables.Table,
+    grain: QueryTables.Test.OrderedOrdersGrain,
+    repo: QueryTables.Test.Repo
 end
