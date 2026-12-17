@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Put unreleased work under `## [Unreleased]` while developing. Before cutting a release, move it
+into a `## [x.y.z] - YYYY-MM-DD` entry and leave Unreleased empty: the release workflow refuses to
+publish otherwise. See [docs/releasing.md](docs/releasing.md).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-17
+
+Initial release.
+
+### Added
+
+- `QueryTables.Table`: one API over a Grain, Attribute Providers and Filters, returning a
+  `QueryTables.Page` with keyset pagination (cursors valid for the sort they were issued for) and a
+  total count that can be skipped with `count: :none`.
+- `QueryTables.Grain` and `QueryTables.AttributeProvider`, with providers left-joined only when a
+  selected attribute, sort key or active filter needs them, and
+  `AttributeProvider.assert_unique_per_key!/2` for testing them.
+- Built-in filters: `InSet`, `Ilike`, `DateRange` and `NumericRange`, plus the `QueryTables.Filter`
+  behaviour for your own.
+- Facets that count rows under every other active filter but not their own.
+- `QueryTables.Request.from_params/3` to build a request from string-keyed params without creating
+  atoms.
+- Compile-time validation of Table wiring, and tagged errors instead of raises for bad caller
+  input.

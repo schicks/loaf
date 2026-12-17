@@ -1,10 +1,13 @@
 defmodule QueryTables.MixProject do
   use Mix.Project
 
+  @version "0.1.0"
+  @source_url "https://github.com/schicks/query-tables"
+
   def project do
     [
       app: :query_tables,
-      version: "0.1.0",
+      version: @version,
       elixir: "~> 1.15",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
@@ -14,10 +17,15 @@ defmodule QueryTables.MixProject do
         "A standard query pattern for CRUD apps: filters, facets, keyset pagination and a total count, composed from Ecto queries.",
       package: [
         licenses: ["MIT"],
-        links: %{"GitHub" => "https://github.com/schicks/query-tables"},
-        files: ~w(lib mix.exs README.md LICENSE GLOSSARY.md docs/spec.md docs/adr)
+        maintainers: ["sam schick"],
+        links: %{
+          "GitHub" => @source_url,
+          "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md"
+        },
+        files:
+          ~w(lib mix.exs README.md LICENSE CHANGELOG.md GLOSSARY.md docs/spec.md docs/releasing.md docs/adr)
       ],
-      source_url: "https://github.com/schicks/query-tables",
+      source_url: @source_url,
       docs: docs()
     ]
   end
@@ -41,7 +49,8 @@ defmodule QueryTables.MixProject do
   defp docs do
     [
       main: "readme",
-      extras: ["README.md", "GLOSSARY.md", "docs/spec.md"],
+      source_ref: "v#{@version}",
+      extras: ["README.md", "CHANGELOG.md", "GLOSSARY.md", "docs/spec.md", "docs/releasing.md"],
       groups_for_modules: [
         Core: [QueryTables, QueryTables.Table, QueryTables.Request, QueryTables.Page],
         "Building blocks": [
