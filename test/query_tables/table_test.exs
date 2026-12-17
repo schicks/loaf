@@ -147,8 +147,8 @@ defmodule QueryTables.TableTest do
     end
 
     test "unknown filter" do
-      assert {:error, {:unknown_filter, :status}} =
-               OrdersTable.run(request(filters: %{status: ["open"]}))
+      assert {:error, {:unknown_filter, :nope}} =
+               OrdersTable.run(request(filters: %{nope: ["open"]}))
     end
 
     test "sort errors name the offender" do

@@ -1,0 +1,47 @@
+defmodule QueryTables.Filters.InSet do
+  @moduledoc """
+  Set membership: keeps rows whose field is one of the given values.
+
+      status: {QueryTables.Filters.InSet, field: :status}
+
+  The value is a list; `[]` restricts nothing. `nil` in the list matches rows
+  where the field is null, so a "(none)" choice works.
+  """
+  use QueryTables.Filter
+
+  import Ecto.Query
+
+  alias QueryTables.Filters.Source
+
+  @impl true
+  def providers(opts), do: Source.providers(opts)
+
+  @impl true
+  def validate(values, _opts) when is_list(values), do: :ok
+  def validate(_value, _opts), do: {:error, :expected_a_list}
+
+  @impl true
+  def apply(query, [], _opts, _context), do: query
+
+  def apply(query, values, opts, _context) do
+    field = Source.field!(__MODULE__, opts)
+    binding = Source.binding(opts)
+
+    case Enum.split_with(values, &is_nil/1) do
+      {[], values} ->
+        where(query, ^dynamic([], field(as(^binding), ^field) in ^values))
+
+      {_nils, []} ->
+        where(query, ^dynamic([], is_nil(field(as(^binding), ^field))))
+
+      {_nils, values} ->
+        where(
+          query,
+          ^dynamic(
+            [],
+            field(as(^binding), ^field) in ^values or is_nil(field(as(^binding), ^field))
+          )
+        )
+    end
+  end
+end

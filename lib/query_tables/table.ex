@@ -6,7 +6,11 @@ defmodule QueryTables.Table do
         use QueryTables.Table,
           grain: MyApp.Tables.Orders,
           repo: MyApp.Repo,
-          attributes: [MyApp.Tables.OrderTotals]
+          attributes: [MyApp.Tables.OrderTotals],
+          filters: [
+            status: {QueryTables.Filters.InSet, field: :status},
+            created: {QueryTables.Filters.DateRange, field: :placed_on}
+          ]
       end
 
       {:ok, page} = MyApp.OrderTable.run(%QueryTables.Request{select: [:status]}, context)
@@ -21,6 +25,7 @@ defmodule QueryTables.Table do
     grain = Keyword.fetch!(opts, :grain)
     repo = Keyword.fetch!(opts, :repo)
     providers = Keyword.get(opts, :attributes, [])
+    filters = Keyword.get(opts, :filters, [])
 
     quote do
       @doc "The Grain module this Table queries."
@@ -28,6 +33,9 @@ defmodule QueryTables.Table do
 
       @doc "The Attribute Providers joined on demand."
       def providers, do: unquote(providers)
+
+      @doc "The named filters, as `{name, module, opts}` in application order."
+      def filters, do: QueryTables.Filter.resolve(unquote(filters))
 
       @doc "The default Ecto repo."
       def repo, do: unquote(repo)
