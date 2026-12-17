@@ -1,4 +1,4 @@
-# Toolchain and tasks for query-tables. `mise install` provisions Erlang/Elixir;
+# Toolchain and tasks for mesa. `mise install` provisions Erlang/Elixir;
 # Postgres comes from the OS package manager (see scripts/postgres.sh).
 [tools]
 erlang = "27"

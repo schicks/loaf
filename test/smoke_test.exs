@@ -1,7 +1,7 @@
-defmodule QueryTables.SmokeTest do
-  use QueryTables.DataCase, async: true
+defmodule Mesa.SmokeTest do
+  use Mesa.DataCase, async: true
 
-  alias QueryTables.Test.{Customer, Order}
+  alias Mesa.Test.{Customer, Order}
 
   test "round-trips rows through the test Repo" do
     customer = customer!(%{name: "Acme"})

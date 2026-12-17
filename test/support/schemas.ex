@@ -1,4 +1,4 @@
-defmodule QueryTables.Test.Customer do
+defmodule Mesa.Test.Customer do
   @moduledoc false
   use Ecto.Schema
 
@@ -10,25 +10,25 @@ defmodule QueryTables.Test.Customer do
   end
 end
 
-defmodule QueryTables.Test.Order do
+defmodule Mesa.Test.Order do
   @moduledoc false
   use Ecto.Schema
 
   schema "orders" do
-    belongs_to :customer, QueryTables.Test.Customer
+    belongs_to :customer, Mesa.Test.Customer
     field :status, :string
     field :placed_on, :date
-    has_many :items, QueryTables.Test.OrderItem
+    has_many :items, Mesa.Test.OrderItem
     timestamps(type: :utc_datetime)
   end
 end
 
-defmodule QueryTables.Test.OrderItem do
+defmodule Mesa.Test.OrderItem do
   @moduledoc false
   use Ecto.Schema
 
   schema "order_items" do
-    belongs_to :order, QueryTables.Test.Order
+    belongs_to :order, Mesa.Test.Order
     field :sku, :string
     field :quantity, :integer
     field :unit_price_cents, :integer

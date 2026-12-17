@@ -1,4 +1,4 @@
-# Query Tables
+# Mesa
 
 A library for building standard "table" queries over CRUD data: a universe of rows, optional extra columns, stackable filters, sorting, keyset pagination and a total count, assembled from small composable modules.
 

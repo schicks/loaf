@@ -1,12 +1,12 @@
-defmodule QueryTables.MixProject do
+defmodule Mesa.MixProject do
   use Mix.Project
 
   @version "0.1.0"
-  @source_url "https://github.com/schicks/query-tables"
+  @source_url "https://github.com/schicks/mesa"
 
   def project do
     [
-      app: :query_tables,
+      app: :mesa,
       version: @version,
       elixir: "~> 1.15",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -52,19 +52,19 @@ defmodule QueryTables.MixProject do
       source_ref: "v#{@version}",
       extras: ["README.md", "CHANGELOG.md", "GLOSSARY.md", "docs/spec.md", "docs/releasing.md"],
       groups_for_modules: [
-        Core: [QueryTables, QueryTables.Table, QueryTables.Request, QueryTables.Page],
+        Core: [Mesa, Mesa.Table, Mesa.Request, Mesa.Page],
         "Building blocks": [
-          QueryTables.Grain,
-          QueryTables.AttributeProvider,
-          QueryTables.Attribute,
-          QueryTables.Filter,
-          QueryTables.Facets
+          Mesa.Grain,
+          Mesa.AttributeProvider,
+          Mesa.Attribute,
+          Mesa.Filter,
+          Mesa.Facets
         ],
         "Built-in filters": [
-          QueryTables.Filters.InSet,
-          QueryTables.Filters.Ilike,
-          QueryTables.Filters.DateRange,
-          QueryTables.Filters.NumericRange
+          Mesa.Filters.InSet,
+          Mesa.Filters.Ilike,
+          Mesa.Filters.DateRange,
+          Mesa.Filters.NumericRange
         ]
       ]
     ]

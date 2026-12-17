@@ -1,4 +1,4 @@
-defmodule QueryTables.Test.Repo.Migrations.CreateOrdersSchema do
+defmodule Mesa.Test.Repo.Migrations.CreateOrdersSchema do
   use Ecto.Migration
 
   def change do

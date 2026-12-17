@@ -1,12 +1,12 @@
-defmodule QueryTables.Test.OrdersGrain do
+defmodule Mesa.Test.OrdersGrain do
   @moduledoc false
-  use QueryTables.Grain,
+  use Mesa.Grain,
     key: :id,
     attributes: [:status, placed_on: [sortable: true], customer_id: [selectable: false]]
 
   import Ecto.Query
 
-  alias QueryTables.Test.Order
+  alias Mesa.Test.Order
 
   # `context` scopes the grain, like a tenant or current user would.
   @impl true
@@ -16,21 +16,21 @@ defmodule QueryTables.Test.OrdersGrain do
   def base_query(_context), do: from(o in Order, as: :grain)
 end
 
-defmodule QueryTables.Test.CustomersGrain do
+defmodule Mesa.Test.CustomersGrain do
   @moduledoc false
   # A string key, to check that cursors are not integer-specific.
-  use QueryTables.Grain, key: :email, attributes: [:name, :region]
+  use Mesa.Grain, key: :email, attributes: [:name, :region]
 
   import Ecto.Query
 
   @impl true
-  def base_query(_context), do: from(c in QueryTables.Test.Customer, as: :grain)
+  def base_query(_context), do: from(c in Mesa.Test.Customer, as: :grain)
 end
 
-defmodule QueryTables.Test.OrderTotals do
+defmodule Mesa.Test.OrderTotals do
   @moduledoc false
   # Pre-aggregates the one-to-many items down to one row per order (ADR 0002).
-  use QueryTables.AttributeProvider,
+  use Mesa.AttributeProvider,
     join_key: :order_id,
     attributes: [total_cents: [sortable: true], item_count: [sortable: true]]
 
@@ -38,7 +38,7 @@ defmodule QueryTables.Test.OrderTotals do
 
   @impl true
   def query(_context) do
-    from i in QueryTables.Test.OrderItem,
+    from i in Mesa.Test.OrderItem,
       group_by: i.order_id,
       select: %{
         order_id: i.order_id,
@@ -48,9 +48,9 @@ defmodule QueryTables.Test.OrderTotals do
   end
 end
 
-defmodule QueryTables.Test.OrderCustomer do
+defmodule Mesa.Test.OrderCustomer do
   @moduledoc false
-  use QueryTables.AttributeProvider,
+  use Mesa.AttributeProvider,
     join_key: :order_id,
     binding: :cust,
     attributes: [:customer_name, customer_region: [sortable: true]]
@@ -59,17 +59,17 @@ defmodule QueryTables.Test.OrderCustomer do
 
   @impl true
   def query(_context) do
-    from o in QueryTables.Test.Order,
-      join: c in QueryTables.Test.Customer,
+    from o in Mesa.Test.Order,
+      join: c in Mesa.Test.Customer,
       on: c.id == o.customer_id,
       select: %{order_id: o.id, customer_name: c.name, customer_region: c.region}
   end
 end
 
-defmodule QueryTables.Test.FannedOutItems do
+defmodule Mesa.Test.FannedOutItems do
   @moduledoc false
   # Deliberately violates ADR 0002: one row per item, not per order.
-  use QueryTables.AttributeProvider,
+  use Mesa.AttributeProvider,
     join_key: :order_id,
     attributes: [sku: [sortable: true]]
 
@@ -77,25 +77,25 @@ defmodule QueryTables.Test.FannedOutItems do
 
   @impl true
   def query(_context),
-    do: from(i in QueryTables.Test.OrderItem, select: %{order_id: i.order_id, sku: i.sku})
+    do: from(i in Mesa.Test.OrderItem, select: %{order_id: i.order_id, sku: i.sku})
 end
 
-defmodule QueryTables.Test.OrderedOrdersGrain do
+defmodule Mesa.Test.OrderedOrdersGrain do
   @moduledoc false
   # A base query that sorts and selects on its own; both must be discarded.
-  use QueryTables.Grain, key: :id, attributes: [:status]
+  use Mesa.Grain, key: :id, attributes: [:status]
 
   import Ecto.Query
 
   @impl true
   def base_query(_context),
-    do: from(o in QueryTables.Test.Order, as: :grain, order_by: [desc: o.id], select: o.status)
+    do: from(o in Mesa.Test.Order, as: :grain, order_by: [desc: o.id], select: o.status)
 end
 
-defmodule QueryTables.Test.HasItems do
+defmodule Mesa.Test.HasItems do
   @moduledoc false
   # A custom filter written as a correlated `exists`, with no provider join.
-  use QueryTables.Filter
+  use Mesa.Filter
 
   import Ecto.Query
 
@@ -108,29 +108,28 @@ defmodule QueryTables.Test.HasItems do
   def apply(query, false, _opts, _context), do: where(query, [], not exists(subquery(items())))
 
   defp items,
-    do:
-      from(i in QueryTables.Test.OrderItem, where: i.order_id == parent_as(:grain).id, select: 1)
+    do: from(i in Mesa.Test.OrderItem, where: i.order_id == parent_as(:grain).id, select: 1)
 end
 
-defmodule QueryTables.Test.MinItems do
+defmodule Mesa.Test.MinItems do
   @moduledoc false
   # A custom filter that declares the provider it needs joined.
-  use QueryTables.Filter
+  use Mesa.Filter
 
   import Ecto.Query
 
   @impl true
-  def providers(_opts), do: [QueryTables.Test.OrderTotals]
+  def providers(_opts), do: [Mesa.Test.OrderTotals]
 
   @impl true
   def apply(query, min, _opts, _context),
     do: where(query, [order_totals: t], t.item_count >= ^min)
 end
 
-defmodule QueryTables.Test.CustomerId do
+defmodule Mesa.Test.CustomerId do
   @moduledoc false
   # Facets labelled by joining the customers table, so only customers with orders appear.
-  use QueryTables.Filter
+  use Mesa.Filter
 
   import Ecto.Query
 
@@ -140,7 +139,7 @@ defmodule QueryTables.Test.CustomerId do
   @impl true
   def facets(query, _opts, _facet_opts, _context) do
     from [grain: g] in query,
-      join: c in QueryTables.Test.Customer,
+      join: c in Mesa.Test.Customer,
       on: c.id == g.customer_id,
       group_by: [g.customer_id, c.name],
       order_by: [desc: count(g.id), asc: c.name],
@@ -148,11 +147,11 @@ defmodule QueryTables.Test.CustomerId do
   end
 end
 
-defmodule QueryTables.Test.CustomerChoice do
+defmodule Mesa.Test.CustomerChoice do
   @moduledoc false
   # A lookup-table facet: left-joins every customer to the base query's grain keys
   # so that choices with no matching rows still show, with a zero count.
-  use QueryTables.Filter
+  use Mesa.Filter
 
   import Ecto.Query
 
@@ -163,7 +162,7 @@ defmodule QueryTables.Test.CustomerChoice do
   def facets(query, _opts, _facet_opts, _context) do
     rows = from([grain: g] in query, select: %{customer_id: g.customer_id})
 
-    from c in QueryTables.Test.Customer,
+    from c in Mesa.Test.Customer,
       left_join: r in subquery(rows),
       on: r.customer_id == c.id,
       group_by: [c.id, c.name],
@@ -172,40 +171,34 @@ defmodule QueryTables.Test.CustomerChoice do
   end
 end
 
-defmodule QueryTables.Test.OrdersTable do
+defmodule Mesa.Test.OrdersTable do
   @moduledoc false
-  use QueryTables.Table,
-    grain: QueryTables.Test.OrdersGrain,
-    repo: QueryTables.Test.Repo,
-    attributes: [QueryTables.Test.OrderTotals, QueryTables.Test.OrderCustomer],
+  use Mesa.Table,
+    grain: Mesa.Test.OrdersGrain,
+    repo: Mesa.Test.Repo,
+    attributes: [Mesa.Test.OrderTotals, Mesa.Test.OrderCustomer],
     filters: [
-      status: {QueryTables.Filters.InSet, field: :status},
-      placed: {QueryTables.Filters.DateRange, field: :placed_on},
-      total:
-        {QueryTables.Filters.NumericRange,
-         field: :total_cents, provider: QueryTables.Test.OrderTotals},
-      customer:
-        {QueryTables.Filters.Ilike,
-         field: :customer_name, provider: QueryTables.Test.OrderCustomer},
-      region:
-        {QueryTables.Filters.InSet,
-         field: :customer_region, provider: QueryTables.Test.OrderCustomer},
-      customer_ids: {QueryTables.Filters.InSet, field: :customer_id, type: :integer},
-      customer_id: QueryTables.Test.CustomerId,
-      customer_choice: QueryTables.Test.CustomerChoice,
-      has_items: QueryTables.Test.HasItems,
-      min_items: QueryTables.Test.MinItems
+      status: {Mesa.Filters.InSet, field: :status},
+      placed: {Mesa.Filters.DateRange, field: :placed_on},
+      total: {Mesa.Filters.NumericRange, field: :total_cents, provider: Mesa.Test.OrderTotals},
+      customer: {Mesa.Filters.Ilike, field: :customer_name, provider: Mesa.Test.OrderCustomer},
+      region: {Mesa.Filters.InSet, field: :customer_region, provider: Mesa.Test.OrderCustomer},
+      customer_ids: {Mesa.Filters.InSet, field: :customer_id, type: :integer},
+      customer_id: Mesa.Test.CustomerId,
+      customer_choice: Mesa.Test.CustomerChoice,
+      has_items: Mesa.Test.HasItems,
+      min_items: Mesa.Test.MinItems
     ]
 end
 
-defmodule QueryTables.Test.CustomersTable do
+defmodule Mesa.Test.CustomersTable do
   @moduledoc false
-  use QueryTables.Table, grain: QueryTables.Test.CustomersGrain, repo: QueryTables.Test.Repo
+  use Mesa.Table, grain: Mesa.Test.CustomersGrain, repo: Mesa.Test.Repo
 end
 
-defmodule QueryTables.Test.OrderedOrdersTable do
+defmodule Mesa.Test.OrderedOrdersTable do
   @moduledoc false
-  use QueryTables.Table,
-    grain: QueryTables.Test.OrderedOrdersGrain,
-    repo: QueryTables.Test.Repo
+  use Mesa.Table,
+    grain: Mesa.Test.OrderedOrdersGrain,
+    repo: Mesa.Test.Repo
 end
