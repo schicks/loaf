@@ -2,7 +2,7 @@
 
 An Elixir library for a standard query pattern on CRUD applications: a **Table** assembles a universe of rows (the **Grain**), optional extra columns (**Attribute Providers**) and stackable **Filters** into one API that returns a **Page** with keyset pagination, a total count and **Facets** for filter UIs. It is built by composing `Ecto.Query`s and targets Postgres only.
 
-Vocabulary is in [`GLOSSARY.md`](GLOSSARY.md), the design in [`docs/spec.md`](docs/spec.md) and the reasoning behind the hard-to-reverse choices in the ADRs under `docs/adr/`.
+Vocabulary is in [`GLOSSARY.md`](GLOSSARY.md), the design in [`docs/spec.md`](docs/spec.md) and the reasoning behind the hard-to-reverse choices in the ADRs under `docs/adr/`. Indexing and other advice for large tables is in [`docs/db-best-practices.md`](docs/db-best-practices.md), backed by the benchmark in [`bench/`](bench/README.md) (`mise run bench`).
 
 ## Installation
 
