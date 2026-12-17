@@ -15,6 +15,25 @@ defmodule QueryTables.Filters.Range do
 
   def validate(_value, _valid?), do: {:error, :expected_a_range}
 
+  # Raw params look like `%{"from" => "2026-01-01", "to" => ""}`; blank ends are open.
+  def cast(raw, {from_key, to_key}, type) when is_map(raw) do
+    with {:ok, from} <- cast_end(Map.get(raw, from_key), type),
+         {:ok, to} <- cast_end(Map.get(raw, to_key), type) do
+      {:ok, {from, to}}
+    end
+  end
+
+  def cast(_raw, _keys, _type), do: {:error, :expected_a_range}
+
+  defp cast_end(blank, _type) when blank in [nil, ""], do: {:ok, nil}
+
+  defp cast_end(raw, type) do
+    case Ecto.Type.cast(type, raw) do
+      {:ok, value} -> {:ok, value}
+      _ -> {:error, :invalid_value}
+    end
+  end
+
   def apply(query, {from, to}, filter, opts) do
     field = Source.field!(filter, opts)
     binding = Source.binding(opts)

@@ -34,6 +34,7 @@ defmodule QueryTables.Test.OrdersTable do
       region:
         {QueryTables.Filters.InSet,
          field: :customer_region, provider: QueryTables.Test.OrderCustomer},
+      customer_ids: {QueryTables.Filters.InSet, field: :customer_id, type: :integer},
       customer_id: QueryTables.Test.CustomerId,
       customer_choice: QueryTables.Test.CustomerChoice,
       has_items: QueryTables.Test.HasItems,

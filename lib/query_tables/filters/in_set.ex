@@ -10,6 +10,11 @@ defmodule QueryTables.Filters.InSet do
   Offers Facets: each distinct value of the field with its count
   (`QueryTables.Facets.group_count/3`). The facet option `search` narrows them to
   values containing the text.
+
+  From params, the raw value is a list of strings (or one string), cast with the Ecto
+  type in the `:type` option (default `:string`). Blank strings are dropped, which
+  absorbs the empty hidden input that Phoenix forms add to multi-selects. A JSON
+  `null` in the list becomes `nil`.
   """
   use QueryTables.Filter
 
@@ -24,6 +29,32 @@ defmodule QueryTables.Filters.InSet do
   @impl true
   def validate(values, _opts) when is_list(values), do: :ok
   def validate(_value, _opts), do: {:error, :expected_a_list}
+
+  @impl true
+  def cast(raw, opts) when is_binary(raw), do: cast([raw], opts)
+
+  def cast(raw, opts) when is_list(raw) do
+    type = Keyword.get(opts, :type, :string)
+
+    raw
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.reduce_while({:ok, []}, fn
+      nil, {:ok, acc} ->
+        {:cont, {:ok, [nil | acc]}}
+
+      value, {:ok, acc} ->
+        case Ecto.Type.cast(type, value) do
+          {:ok, cast} -> {:cont, {:ok, [cast | acc]}}
+          _ -> {:halt, {:error, :invalid_value}}
+        end
+    end)
+    |> case do
+      {:ok, values} -> {:ok, Enum.reverse(values)}
+      error -> error
+    end
+  end
+
+  def cast(_raw, _opts), do: {:error, :expected_a_list}
 
   @impl true
   def facets(query, opts, facet_opts, _context) do

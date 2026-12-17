@@ -160,7 +160,7 @@ defmodule QueryTables.FacetTest do
   describe "choosing facets" do
     test ":all runs only the filters that offer facets, one result per filter" do
       assert facets() |> Map.keys() |> Enum.sort() ==
-               [:customer_choice, :customer_id, :region, :status]
+               [:customer_choice, :customer_id, :customer_ids, :region, :status]
     end
 
     test "a list picks just those" do
