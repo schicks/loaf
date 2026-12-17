@@ -209,4 +209,29 @@ defmodule QueryTables.CursorTest do
     assert {:error, :invalid_cursor} =
              OrdersTable.run(request([{:total_cents, :asc}], 2, cursor: {:after, short}))
   end
+
+  test "the grain key is seeked as a plain range, so deep pages can use its index" do
+    {:ok, %Page{next_cursor: token}} = OrdersTable.run(request([], 2))
+
+    {{:ok, %Page{}}, sqls} =
+      QueryTables.Test.SQL.capture(fn ->
+        OrdersTable.run(request([], 2, cursor: {:after, token}, count: :none))
+      end)
+
+    assert [sql] = sqls
+    assert sql =~ ~r/WHERE \(\w+\."id" > \$1\)/
+    refute sql =~ ~r/IS NULL/i
+
+    # a nullable sort column still gets its null-aware branches
+    {:ok, %Page{next_cursor: token}} = OrdersTable.run(request([{:customer_region, :asc}], 2))
+
+    {{:ok, %Page{}}, [sql]} =
+      QueryTables.Test.SQL.capture(fn ->
+        OrdersTable.run(
+          request([{:customer_region, :asc}], 2, cursor: {:after, token}, count: :none)
+        )
+      end)
+
+    assert sql =~ ~r/IS NULL/i
+  end
 end

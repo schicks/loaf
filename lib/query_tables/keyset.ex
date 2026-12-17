@@ -41,8 +41,8 @@ defmodule QueryTables.Keyset do
   Restricts to rows strictly after (`:after`) or before (`:before`) the boundary
   `values`, one per column, in the sort order.
   """
-  @spec seek(Ecto.Query.t(), [column], [term], kind) :: Ecto.Query.t()
-  def seek(query, columns, values, kind) do
+  @spec seek(Ecto.Query.t(), [column], [term], kind, atom) :: Ecto.Query.t()
+  def seek(query, columns, values, kind, key) do
     {disjuncts, _equalities} =
       columns
       |> Enum.zip(values)
@@ -50,7 +50,7 @@ defmodule QueryTables.Keyset do
         equalities_so_far = Enum.reverse(equalities)
 
         disjuncts =
-          case strictly(column, value, kind) do
+          case strictly(column, value, kind, nullable?(column, key)) do
             nil -> disjuncts
             condition -> [all(equalities_so_far ++ [condition]) | disjuncts]
           end
@@ -64,31 +64,43 @@ defmodule QueryTables.Keyset do
     end
   end
 
-  # `column` is strictly after/before `value`. nil when nothing can be.
-  defp strictly({_source, _name, _dir}, nil, :after), do: nil
+  # The grain key is non-null by contract, so its seek is a plain range comparison.
+  # That matters: `id > v OR id IS NULL` cannot be answered from the key's index as a
+  # range, so every page would read all the rows before the cursor.
+  defp nullable?({:grain, key, _dir}, key), do: false
+  defp nullable?(_column, _key), do: true
 
-  defp strictly({source, name, :asc}, value, :after) do
+  # `column` is strictly after/before `value`. nil when nothing can be.
+  defp strictly({_source, _name, _dir}, nil, :after, _nullable?), do: nil
+
+  defp strictly({source, name, :asc}, value, :after, nullable?) do
     binding = binding_of(source)
-    dynamic([], field(as(^binding), ^name) > ^value or is_nil(field(as(^binding), ^name)))
+
+    if nullable?,
+      do: dynamic([], field(as(^binding), ^name) > ^value or is_nil(field(as(^binding), ^name))),
+      else: dynamic([], field(as(^binding), ^name) > ^value)
   end
 
-  defp strictly({source, name, :desc}, value, :after) do
+  defp strictly({source, name, :desc}, value, :after, nullable?) do
     binding = binding_of(source)
-    dynamic([], field(as(^binding), ^name) < ^value or is_nil(field(as(^binding), ^name)))
+
+    if nullable?,
+      do: dynamic([], field(as(^binding), ^name) < ^value or is_nil(field(as(^binding), ^name))),
+      else: dynamic([], field(as(^binding), ^name) < ^value)
   end
 
   # Before a null: every non-null value (nulls are last, whichever the direction).
-  defp strictly({source, name, _dir}, nil, :before) do
+  defp strictly({source, name, _dir}, nil, :before, _nullable?) do
     binding = binding_of(source)
     dynamic([], not is_nil(field(as(^binding), ^name)))
   end
 
-  defp strictly({source, name, :asc}, value, :before) do
+  defp strictly({source, name, :asc}, value, :before, _nullable?) do
     binding = binding_of(source)
     dynamic([], field(as(^binding), ^name) < ^value)
   end
 
-  defp strictly({source, name, :desc}, value, :before) do
+  defp strictly({source, name, :desc}, value, :before, _nullable?) do
     binding = binding_of(source)
     dynamic([], field(as(^binding), ^name) > ^value)
   end

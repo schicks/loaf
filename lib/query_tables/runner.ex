@@ -130,7 +130,7 @@ defmodule QueryTables.Runner do
     rows =
       filtered
       |> with_attributes(plan)
-      |> seek(columns, cursor)
+      |> seek(columns, cursor, key)
       |> Keyset.order(columns, direction)
       |> limit(^limit)
       |> repo.all()
@@ -183,8 +183,10 @@ defmodule QueryTables.Runner do
       else: sort ++ [{:grain, key, :asc}]
   end
 
-  defp seek(query, _columns, nil), do: query
-  defp seek(query, columns, {kind, values}), do: Keyset.seek(query, columns, values, kind)
+  defp seek(query, _columns, nil, _key), do: query
+
+  defp seek(query, columns, {kind, values}, key),
+    do: Keyset.seek(query, columns, values, kind, key)
 
   # The rows a request is about: the grain's scoped base query and the request's
   # filters. The page query and the count query both start from this one function
