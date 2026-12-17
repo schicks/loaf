@@ -140,18 +140,12 @@ defmodule QueryTables.AttributeProviderTest do
                [ids.o2, ids.o4, ids.o1, ids.o3]
     end
 
-    test "with paging: has_more is right, and cursors are withheld until step 4", ids do
-      assert {:ok, %Page{rows: rows, has_more: true, next_cursor: nil, prev_cursor: nil}} =
+    test "with paging: has_more is right and cursors are issued", ids do
+      assert {:ok, %Page{rows: rows, has_more: true, next_cursor: next, prev_cursor: nil}} =
                OrdersTable.run(request(sort: [{:total_cents, :desc}], page_size: 3))
 
       assert Enum.map(rows, & &1.id) == [ids.o1, ids.o2, ids.o4]
-    end
-
-    test "a cursor with a sort is rejected until step 4" do
-      {:ok, %Page{next_cursor: token}} = OrdersTable.run(request(page_size: 1))
-
-      assert {:error, {:unsupported, :cursor_with_sort}} =
-               OrdersTable.run(request(sort: [{:total_cents, :asc}], cursor: {:after, token}))
+      assert is_binary(next)
     end
   end
 
