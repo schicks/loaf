@@ -6,11 +6,13 @@ Vocabulary is in [`GLOSSARY.md`](GLOSSARY.md), the design in [`docs/spec.md`](do
 
 ## Installation
 
-Not on Hex yet. Add it as a git dependency:
+Add it to your `mix.exs` dependencies:
 
 ```elixir
-{:query_tables, github: "schicks/query-tables"}
+{:query_tables, "~> 0.1.0"}
 ```
+
+To track unreleased changes instead, depend on the repository: `{:query_tables, github: "schicks/query-tables"}`.
 
 Requires Elixir 1.15+, `ecto` / `ecto_sql` 3.12+ and a Postgres repo.
 
@@ -145,4 +147,4 @@ mise run test                # starts local Postgres, runs mix test
 mix docs                     # builds the docs into doc/
 ```
 
-`mise.toml` pins Erlang/Elixir; `scripts/postgres.sh` installs and runs a throwaway Postgres 16 (user/password `postgres`). CI runs format check, compile with warnings as errors and the tests against a Postgres 16 service.
+`mise.toml` pins Erlang/Elixir; `scripts/postgres.sh` installs and runs a throwaway Postgres 16 (user/password `postgres`). CI runs format check, compile with warnings as errors and the tests against a Postgres 16 service. Maintainers: releases are cut from a GitHub release, see [`docs/releasing.md`](docs/releasing.md).

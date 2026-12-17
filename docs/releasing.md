@@ -1,0 +1,49 @@
+# Releasing
+
+Releases go to [Hex](https://hex.pm/packages/query_tables) from CI when you publish a GitHub release. Nothing is published from a laptop.
+
+## One-time setup
+
+1. **Check the name is free.** `query_tables` was unclaimed on hex.pm when this was written (<https://hex.pm/api/packages/query_tables> answered 404). Check again right before the first release, since the first publish claims the name: `mix hex.search query_tables` or open <https://hex.pm/packages/query_tables>.
+2. **Hex account.** You need a hex.pm account with a verified email (`mix hex.user register`, then `mix hex.user auth`).
+3. **Create an API key for CI** on your machine:
+
+   ```sh
+   mix hex.user key generate --key-name github-actions --permission api:write
+   ```
+
+   Copy the printed key. It is shown once.
+4. **Store it as a repository secret** named `HEX_API_KEY` (GitHub: Settings → Secrets and variables → Actions → New repository secret, or `gh secret set HEX_API_KEY`). Only the final publish step of the release workflow reads it.
+5. Optional hardening: move the secret into an Environment (for example `hex`) with required reviewers, and add `environment: hex` to the job in `.github/workflows/release.yml`, so every publish needs a click.
+
+To rotate the key, revoke the old one with `mix hex.user key revoke github-actions` and repeat steps 3 and 4.
+
+## Cutting a release
+
+1. Pick the next version following [semver](https://semver.org/): breaking changes bump the major (the minor while below 1.0), features the minor, fixes the patch.
+2. In a PR, set `@version` in `mix.exs` and move everything under `## [Unreleased]` in `CHANGELOG.md` into a new `## [x.y.z] - YYYY-MM-DD` entry. Leave Unreleased empty. Merge it to `main`.
+3. On GitHub, create a release: new tag `vX.Y.Z` (the version with a leading `v`) targeting `main`, and publish it. Drafts do nothing; publishing triggers the workflow.
+4. Watch the **Release** run under the Actions tab. When it is green the package and its docs are on Hex.
+
+## What the workflow checks
+
+`.github/workflows/release.yml` runs on `release: published` and refuses to publish unless all of these hold:
+
+- **Tag matches the version.** The tag is exactly `v` plus the `mix.exs` version.
+- **Tag is on `main`.** The tagged commit is reachable from `origin/main`.
+- **The version is a bump.** It is valid semver and strictly greater than every version already on Hex (queried from the Hex API). A first release has nothing to compare against. A re-used or lower version fails.
+- **The changelog is clean.** `CHANGELOG.md` has a `## [x.y.z] - YYYY-MM-DD` entry with content for this version, and `## [Unreleased]` is empty.
+- **The code is healthy.** Formatting, compilation with warnings as errors, and the full test suite against Postgres 16 all pass, and `mix hex.build` succeeds.
+
+Only then does `mix hex.publish --yes` publish the package and build its docs.
+
+The tag, changelog and bump checks live in `scripts/release_check.exs` (logic in `scripts/release_check/checks.exs`, covered by `test/release_check_test.exs`). To run them locally against a tag you are about to create:
+
+```sh
+mix run --no-start scripts/release_check.exs v0.1.0
+```
+
+## If something goes wrong
+
+- **A check fails before publishing.** Nothing reached Hex. Delete the GitHub release and tag, fix the problem on `main`, and create the release again.
+- **Published by mistake.** Hex allows replacing a version only for one hour (`mix hex.publish --replace`); after that use `mix hex.retire query_tables x.y.z <reason>` and release a fixed version. Only the owner can do this from their own machine.
