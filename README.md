@@ -1,4 +1,4 @@
-# query-tables
+# loaf
 
 An Elixir library for a standard query pattern on CRUD applications: a **Table** assembles a universe of rows (the **Grain**), optional extra columns (**Attribute Providers**) and stackable **Filters** into one API that returns a **Page** with keyset pagination, a total count and **Facets** for filter UIs. It is built by composing `Ecto.Query`s and targets Postgres only.
 
@@ -9,10 +9,10 @@ Vocabulary is in [`GLOSSARY.md`](GLOSSARY.md), the design in [`docs/spec.md`](do
 Add it to your `mix.exs` dependencies:
 
 ```elixir
-{:query_tables, "~> 0.1.0"}
+{:loaf, "~> 0.1.0"}
 ```
 
-To track unreleased changes instead, depend on the repository: `{:query_tables, github: "schicks/query-tables"}`.
+To track unreleased changes instead, depend on the repository: `{:loaf, github: "schicks/loaf"}`.
 
 Requires Elixir 1.15+, `ecto` / `ecto_sql` 3.12+ and a Postgres repo.
 
@@ -21,7 +21,7 @@ Requires Elixir 1.15+, `ecto` / `ecto_sql` 3.12+ and a Postgres repo.
 ```elixir
 # The universe of rows. `context` scopes it (tenant, current user, soft-delete...).
 defmodule MyApp.Tables.Orders do
-  use QueryTables.Grain,
+  use Loaf.Grain,
     key: :id,
     attributes: [:status, placed_on: [sortable: true]]
 
@@ -34,7 +34,7 @@ end
 
 # Extra columns, left-joined only when a request needs them. One row per grain key!
 defmodule MyApp.Tables.OrderTotals do
-  use QueryTables.AttributeProvider,
+  use Loaf.AttributeProvider,
     join_key: :order_id,
     attributes: [total_cents: [sortable: true], item_count: [sortable: true]]
 
@@ -53,14 +53,14 @@ defmodule MyApp.Tables.OrderTotals do
 end
 
 defmodule MyApp.OrderTable do
-  use QueryTables.Table,
+  use Loaf.Table,
     grain: MyApp.Tables.Orders,
     repo: MyApp.Repo,
     attributes: [MyApp.Tables.OrderTotals],
     filters: [
-      status: {QueryTables.Filters.InSet, field: :status},
-      placed: {QueryTables.Filters.DateRange, field: :placed_on},
-      total: {QueryTables.Filters.NumericRange, field: :total_cents, provider: MyApp.Tables.OrderTotals}
+      status: {Loaf.Filters.InSet, field: :status},
+      placed: {Loaf.Filters.DateRange, field: :placed_on},
+      total: {Loaf.Filters.NumericRange, field: :total_cents, provider: MyApp.Tables.OrderTotals}
     ]
 end
 ```
@@ -68,7 +68,7 @@ end
 ### Running a request
 
 ```elixir
-request = %QueryTables.Request{
+request = %Loaf.Request{
   select: [:status, :total_cents],
   filters: %{status: ["open"], placed: {~D[2026-01-01], nil}},
   sort: [{:total_cents, :desc}],
@@ -106,16 +106,16 @@ Each facet counts rows under every *other* active filter but not its own, so cho
 ### From params
 
 ```elixir
-{:ok, request} = QueryTables.Request.from_params(MyApp.OrderTable, params)
+{:ok, request} = Loaf.Request.from_params(MyApp.OrderTable, params)
 ```
 
-Takes string-keyed params (`"select"`, `"sort"` as `"total_cents:desc"`, `"filters"`, `"page_size"`, `"after"` / `"before"`, `"count"`, `"facet_opts"`), matches names against the Table's declarations without creating atoms, and casts filter values with each filter's `cast/2`. See `QueryTables.Request.from_params/3`.
+Takes string-keyed params (`"select"`, `"sort"` as `"total_cents:desc"`, `"filters"`, `"page_size"`, `"after"` / `"before"`, `"count"`, `"facet_opts"`), matches names against the Table's declarations without creating atoms, and casts filter values with each filter's `cast/2`. See `Loaf.Request.from_params/3`.
 
 ### Writing your own filter
 
 ```elixir
 defmodule MyApp.Filters.HasItems do
-  use QueryTables.Filter
+  use Loaf.Filter
 
   import Ecto.Query
 
@@ -128,14 +128,14 @@ defmodule MyApp.Filters.HasItems do
 end
 ```
 
-A filter may declare `providers/1` (to have providers joined for it), `validate/2`, `cast/2` and `facets/4`. See `QueryTables.Filter` and `QueryTables.Facets`.
+A filter may declare `providers/1` (to have providers joined for it), `validate/2`, `cast/2` and `facets/4`. See `Loaf.Filter` and `Loaf.Facets`.
 
 ### Testing providers
 
 An Attribute Provider must yield at most one row per grain key (ADR 0002). The library does not de-duplicate, so check your providers against realistic data in a test:
 
 ```elixir
-QueryTables.AttributeProvider.assert_unique_per_key!(MyApp.Tables.OrderTotals, MyApp.Repo)
+Loaf.AttributeProvider.assert_unique_per_key!(MyApp.Tables.OrderTotals, MyApp.Repo)
 ```
 
 ## Development setup

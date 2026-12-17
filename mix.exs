@@ -1,12 +1,12 @@
-defmodule QueryTables.MixProject do
+defmodule Loaf.MixProject do
   use Mix.Project
 
   @version "0.1.0"
-  @source_url "https://github.com/schicks/query-tables"
+  @source_url "https://github.com/schicks/loaf"
 
   def project do
     [
-      app: :query_tables,
+      app: :loaf,
       version: @version,
       elixir: "~> 1.15",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -52,19 +52,19 @@ defmodule QueryTables.MixProject do
       source_ref: "v#{@version}",
       extras: ["README.md", "CHANGELOG.md", "GLOSSARY.md", "docs/spec.md", "docs/releasing.md"],
       groups_for_modules: [
-        Core: [QueryTables, QueryTables.Table, QueryTables.Request, QueryTables.Page],
+        Core: [Loaf, Loaf.Table, Loaf.Request, Loaf.Page],
         "Building blocks": [
-          QueryTables.Grain,
-          QueryTables.AttributeProvider,
-          QueryTables.Attribute,
-          QueryTables.Filter,
-          QueryTables.Facets
+          Loaf.Grain,
+          Loaf.AttributeProvider,
+          Loaf.Attribute,
+          Loaf.Filter,
+          Loaf.Facets
         ],
         "Built-in filters": [
-          QueryTables.Filters.InSet,
-          QueryTables.Filters.Ilike,
-          QueryTables.Filters.DateRange,
-          QueryTables.Filters.NumericRange
+          Loaf.Filters.InSet,
+          Loaf.Filters.Ilike,
+          Loaf.Filters.DateRange,
+          Loaf.Filters.NumericRange
         ]
       ]
     ]

@@ -1,4 +1,4 @@
-# Query Tables: specification
+# Loaf: specification
 
 Status: implemented (build order steps 1 to 9); see "Differences from the agreed design" at the end. Vocabulary is defined in `GLOSSARY.md`; rationale for hard-to-reverse choices is in `docs/adr/`.
 
@@ -16,7 +16,7 @@ Non-goals (v1): non-Postgres databases, Phoenix/LiveView helpers, cursor signing
 
 ## 2. Package
 
-- OTP app `:query_tables`, namespace `QueryTables`.
+- OTP app `:loaf`, namespace `Loaf`.
 - Elixir 1.15+, `ecto` / `ecto_sql` 3.12+. `postgrex` is a dev/test dependency only. Phoenix-agnostic.
 - Tests: real Postgres (16) via Ecto sandbox; CI uses a Postgres service container.
 - `repo` is set in the Table's `use` options and overridable per call.
@@ -25,39 +25,39 @@ Non-goals (v1): non-Postgres databases, Phoenix/LiveView helpers, cursor signing
 
 Each has a `use` macro to minimise boilerplate.
 
-### 3.1 Grain: `use QueryTables.Grain`
+### 3.1 Grain: `use Loaf.Grain`
 
 - `base_query(context) :: Ecto.Query.t()`: any queryable, possibly pre-scoped (tenant, soft-delete). Bound with the named binding `:grain`.
 - `key/0`: field(s) uniquely identifying a row; must be unique and non-null within the grain.
 - Declares which grain fields are **Attributes** (name, `sortable`, `selectable`).
 
-### 3.2 Attribute Provider: `use QueryTables.AttributeProvider`
+### 3.2 Attribute Provider: `use Loaf.AttributeProvider`
 
 - `join_key/0`: the column joined to the grain key.
 - `query(context)`: a query that yields at most one row per key (ADR 0002). The library wraps it as a subquery with the provider's own binding.
 - Declares attributes by name with flags `sortable: boolean`, `selectable: boolean`.
 - Test-time assertion helper checks uniqueness per key.
 
-### 3.3 Filter: `use QueryTables.Filter`
+### 3.3 Filter: `use Loaf.Filter`
 
 - Required: `apply(query, value, context) :: Ecto.Query.t()`. May implement its predicate as a direct `where`, a `grain.key in (subquery)`, or a correlated `exists` subquery.
 - Optional: `cast(raw) :: {:ok, value} | {:error, term}` (used by params parsing).
-- Optional: `facets(base_query, opts, context) :: Ecto.Query.t()` returning a query that selects `%{value:, label:, count:}`. `QueryTables.Facets.group_count(base, field)` helps the common case.
+- Optional: `facets(base_query, opts, context) :: Ecto.Query.t()` returning a query that selects `%{value:, label:, count:}`. `Loaf.Facets.group_count(base, field)` helps the common case.
 - Declares which **Attribute Providers** it needs joined, if any.
 - Built-ins: `DateRange`, `NumericRange`, `Ilike`, and set membership (`InSet`, with facets).
 
-### 3.4 Table: `use QueryTables.Table`
+### 3.4 Table: `use Loaf.Table`
 
 ```elixir
 defmodule MyApp.OrderTable do
-  use QueryTables.Table,
+  use Loaf.Table,
     grain: MyApp.Tables.Orders,
     repo: MyApp.Repo,
     attributes: [MyApp.Tables.CustomerName, MyApp.Tables.OrderTotals],
     filters: [
       status: MyApp.Filters.Status,
-      created: {QueryTables.Filters.DateRange, field: :inserted_at},
-      customer: QueryTables.Filters.Ilike
+      created: {Loaf.Filters.DateRange, field: :inserted_at},
+      customer: Loaf.Filters.Ilike
     ]
 end
 ```
@@ -67,7 +67,7 @@ Generates `run/2`, `facets/3`, and introspection functions. Compile-time errors 
 ## 4. Request
 
 ```elixir
-%QueryTables.Request{
+%Loaf.Request{
   select: [:name, :total_spend],
   filters: %{status: ["open"], created: {~D[2026-01-01], ~D[2026-03-31]}},
   sort: [{:total_spend, :desc}],
@@ -78,7 +78,7 @@ Generates `run/2`, `facets/3`, and introspection functions. Compile-time errors 
 }
 ```
 
-The core consumes this typed struct. `QueryTables.Request.from_params/2` builds one from string-keyed params using each filter's `cast/1`; it is a convenience layer, not required.
+The core consumes this typed struct. `Loaf.Request.from_params/2` builds one from string-keyed params using each filter's `cast/1`; it is a convenience layer, not required.
 
 ## 5. Query construction
 
@@ -100,7 +100,7 @@ The core consumes this typed struct. `QueryTables.Request.from_params/2` builds 
 ## 7. Page
 
 ```elixir
-%QueryTables.Page{
+%Loaf.Page{
   rows: [%{id: 1, name: "...", total_spend: 10}],
   total: 123,            # nil when count: :none
   next_cursor: token | nil,

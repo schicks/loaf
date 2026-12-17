@@ -1,7 +1,7 @@
-defmodule QueryTables.SmokeTest do
-  use QueryTables.DataCase, async: true
+defmodule Loaf.SmokeTest do
+  use Loaf.DataCase, async: true
 
-  alias QueryTables.Test.{Customer, Order}
+  alias Loaf.Test.{Customer, Order}
 
   test "round-trips rows through the test Repo" do
     customer = customer!(%{name: "Acme"})

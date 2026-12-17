@@ -1,4 +1,4 @@
-defmodule QueryTables.Test.Repo do
+defmodule Loaf.Test.Repo do
   @moduledoc false
-  use Ecto.Repo, otp_app: :query_tables, adapter: Ecto.Adapters.Postgres
+  use Ecto.Repo, otp_app: :loaf, adapter: Ecto.Adapters.Postgres
 end
