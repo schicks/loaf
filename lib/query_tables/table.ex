@@ -34,6 +34,14 @@ defmodule QueryTables.Table do
       @doc "The Attribute Providers joined on demand."
       def providers, do: unquote(providers)
 
+      @doc "Every attribute: the grain's, then each provider's. Raises on a duplicate name."
+      def attributes do
+        grain()
+        |> QueryTables.Attributes.resolve(providers())
+        |> Enum.map(fn {_name, {_source, attribute}} -> attribute end)
+        |> Enum.sort_by(& &1.name)
+      end
+
       @doc "The named filters, as `{name, module, opts}` in application order."
       def filters, do: QueryTables.Filter.resolve(unquote(filters))
 

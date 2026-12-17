@@ -21,6 +21,10 @@ defmodule QueryTables.Filters.Ilike do
   def validate(_value, _opts), do: {:error, :expected_a_string}
 
   @impl true
+  def cast(raw, _opts) when is_binary(raw), do: {:ok, raw}
+  def cast(_raw, _opts), do: {:error, :expected_a_string}
+
+  @impl true
   def apply(query, "", _opts, _context), do: query
 
   def apply(query, value, opts, _context) do
