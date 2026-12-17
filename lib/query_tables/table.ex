@@ -37,6 +37,21 @@ defmodule QueryTables.Table do
       @doc "The named filters, as `{name, module, opts}` in application order."
       def filters, do: QueryTables.Filter.resolve(unquote(filters))
 
+      @doc """
+      The Facets of the named filters (default `:all`, which skips filters that
+      offer none) under the Request's other filters, as
+      `{:ok, %{name => %{options: [%{value:, label:, count:}], truncated: boolean}}}`.
+
+      Each facet is computed from the Request minus that filter's own value, and
+      ignores the Request's select, sort and paging (ADR 0005). `facet_opts` in the
+      Request configures each: `%{limit: 20, search: "acm"}`.
+      """
+      @spec facets(QueryTables.Request.t(), term, :all | [atom], keyword) ::
+              {:ok, %{optional(atom) => map}} | {:error, term}
+      def facets(%QueryTables.Request{} = request, context \\ %{}, names \\ :all, opts \\ []) do
+        QueryTables.Runner.facets(__MODULE__, request, context, names, opts)
+      end
+
       @doc "The default Ecto repo."
       def repo, do: unquote(repo)
 

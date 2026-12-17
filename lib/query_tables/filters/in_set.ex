@@ -6,11 +6,16 @@ defmodule QueryTables.Filters.InSet do
 
   The value is a list; `[]` restricts nothing. `nil` in the list matches rows
   where the field is null, so a "(none)" choice works.
+
+  Offers Facets: each distinct value of the field with its count
+  (`QueryTables.Facets.group_count/3`). The facet option `search` narrows them to
+  values containing the text.
   """
   use QueryTables.Filter
 
   import Ecto.Query
 
+  alias QueryTables.Facets
   alias QueryTables.Filters.Source
 
   @impl true
@@ -19,6 +24,14 @@ defmodule QueryTables.Filters.InSet do
   @impl true
   def validate(values, _opts) when is_list(values), do: :ok
   def validate(_value, _opts), do: {:error, :expected_a_list}
+
+  @impl true
+  def facets(query, opts, facet_opts, _context) do
+    Facets.group_count(query, Source.field!(__MODULE__, opts),
+      binding: Source.binding(opts),
+      search: Map.get(facet_opts, :search)
+    )
+  end
 
   @impl true
   def apply(query, [], _opts, _context), do: query

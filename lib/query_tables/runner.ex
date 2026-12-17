@@ -27,6 +27,100 @@ defmodule QueryTables.Runner do
     end
   end
 
+  @default_facet_limit 100
+
+  def facets(table, %Request{} = request, context, names, opts) do
+    grain = table.grain()
+    repo = Keyword.get(opts, :repo, table.repo())
+    filters = table.filters()
+
+    with {:ok, active} <- active_filters(filters, request.filters),
+         {:ok, targets} <- facet_targets(filters, names),
+         {:ok, facet_opts} <- facet_options(request.facet_opts, targets) do
+      facets =
+        Map.new(targets, fn {name, module, opts} ->
+          {name, facet(repo, grain, context, active, {name, module, opts}, facet_opts[name])}
+        end)
+
+      {:ok, facets}
+    end
+  rescue
+    # A `facet_opts[:search]` or similar that the filter cannot bind.
+    _ in [Ecto.Query.CastError, DBConnection.EncodeError] -> {:error, :invalid_facet_opts}
+  end
+
+  # One query per facet, over the Request minus this filter's own value (ADR 0005).
+  defp facet(repo, grain, context, active, {name, module, opts}, facet_opts) do
+    others = Enum.reject(active, fn {active_name, _, _, _} -> active_name == name end)
+    key = grain.key()
+
+    query =
+      filtered_query(grain, context, others)
+      |> ensure_providers(Filter.providers(module, opts), key, context)
+
+    limit = Map.get(facet_opts, :limit, @default_facet_limit)
+
+    rows =
+      module.facets(query, opts, facet_opts, context)
+      |> limit(^(limit + 1))
+      |> repo.all()
+
+    %{
+      options: rows |> Enum.take(limit) |> Enum.map(&Map.take(&1, [:value, :label, :count])),
+      truncated: length(rows) > limit
+    }
+  end
+
+  defp ensure_providers(query, providers, key, context),
+    do: Enum.reduce(providers, query, &Joins.ensure(&2, &1, key, context))
+
+  defp facet_targets(filters, :all) do
+    {:ok, Enum.filter(filters, fn {_name, module, _opts} -> offers_facets?(module) end)}
+  end
+
+  defp facet_targets(filters, names) when is_list(names) do
+    Enum.reduce_while(names, {:ok, []}, fn name, {:ok, acc} ->
+      case List.keyfind(filters, name, 0) do
+        nil ->
+          {:halt, {:error, {:unknown_filter, name}}}
+
+        {_, module, _} = filter ->
+          if offers_facets?(module),
+            do: {:cont, {:ok, [filter | acc]}},
+            else: {:halt, {:error, {:no_facets, name}}}
+      end
+    end)
+    |> case do
+      {:ok, acc} -> {:ok, acc |> Enum.reverse() |> Enum.uniq()}
+      error -> error
+    end
+  end
+
+  defp facet_targets(_filters, other), do: {:error, {:invalid_facet_names, other}}
+
+  defp offers_facets?(module), do: function_exported?(module, :facets, 4)
+
+  # Per-facet options: a map per filter name, with an optional positive integer `:limit`.
+  defp facet_options(facet_opts, targets) when is_map(facet_opts) do
+    Enum.reduce_while(targets, {:ok, %{}}, fn {name, _module, _opts}, {:ok, acc} ->
+      case Map.get(facet_opts, name, %{}) do
+        %{limit: limit} = given when is_integer(limit) and limit > 0 ->
+          {:cont, {:ok, Map.put(acc, name, given)}}
+
+        %{limit: limit} ->
+          {:halt, {:error, {:invalid_facet_opts, name, {:invalid_limit, limit}}}}
+
+        given when is_map(given) ->
+          {:cont, {:ok, Map.put(acc, name, given)}}
+
+        other ->
+          {:halt, {:error, {:invalid_facet_opts, name, {:expected_a_map, other}}}}
+      end
+    end)
+  end
+
+  defp facet_options(other, _targets), do: {:error, {:invalid_facet_opts, other}}
+
   defp fetch(repo, filtered, plan, request, cursor) do
     %{key: key, columns: columns} = plan
     direction = direction(cursor)

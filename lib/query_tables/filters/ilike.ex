@@ -26,10 +26,8 @@ defmodule QueryTables.Filters.Ilike do
   def apply(query, value, opts, _context) do
     field = Source.field!(__MODULE__, opts)
     binding = Source.binding(opts)
-    pattern = "%" <> escape(value) <> "%"
+    pattern = "%" <> Source.escape_like(value) <> "%"
 
     where(query, ^dynamic([], ilike(field(as(^binding), ^field), ^pattern)))
   end
-
-  defp escape(value), do: String.replace(value, ["\\", "%", "_"], &("\\" <> &1))
 end

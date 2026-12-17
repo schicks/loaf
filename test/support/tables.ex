@@ -34,6 +34,8 @@ defmodule QueryTables.Test.OrdersTable do
       region:
         {QueryTables.Filters.InSet,
          field: :customer_region, provider: QueryTables.Test.OrderCustomer},
+      customer_id: QueryTables.Test.CustomerId,
+      customer_choice: QueryTables.Test.CustomerChoice,
       has_items: QueryTables.Test.HasItems,
       min_items: QueryTables.Test.MinItems
     ]
@@ -160,4 +162,49 @@ defmodule QueryTables.Test.MinItems do
   @impl true
   def apply(query, min, _opts, _context),
     do: where(query, [order_totals: t], t.item_count >= ^min)
+end
+
+defmodule QueryTables.Test.CustomerId do
+  @moduledoc false
+  # Facets labelled by joining the customers table, so only customers with orders appear.
+  use QueryTables.Filter
+
+  import Ecto.Query
+
+  @impl true
+  def apply(query, ids, _opts, _context), do: where(query, [grain: g], g.customer_id in ^ids)
+
+  @impl true
+  def facets(query, _opts, _facet_opts, _context) do
+    from [grain: g] in query,
+      join: c in QueryTables.Test.Customer,
+      on: c.id == g.customer_id,
+      group_by: [g.customer_id, c.name],
+      order_by: [desc: count(g.id), asc: c.name],
+      select: %{value: g.customer_id, label: c.name, count: count(g.id)}
+  end
+end
+
+defmodule QueryTables.Test.CustomerChoice do
+  @moduledoc false
+  # A lookup-table facet: left-joins every customer to the base query's grain keys
+  # so that choices with no matching rows still show, with a zero count.
+  use QueryTables.Filter
+
+  import Ecto.Query
+
+  @impl true
+  def apply(query, ids, _opts, _context), do: where(query, [grain: g], g.customer_id in ^ids)
+
+  @impl true
+  def facets(query, _opts, _facet_opts, _context) do
+    rows = from([grain: g] in query, select: %{customer_id: g.customer_id})
+
+    from c in QueryTables.Test.Customer,
+      left_join: r in subquery(rows),
+      on: r.customer_id == c.id,
+      group_by: [c.id, c.name],
+      order_by: [desc: count(r.customer_id), asc: c.name],
+      select: %{value: c.id, label: c.name, count: count(r.customer_id)}
+  end
 end
