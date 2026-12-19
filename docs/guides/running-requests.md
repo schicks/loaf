@@ -1,6 +1,6 @@
 # Running requests
 
-A `Loaf.Request` says what you want: which attributes, which filters, what order, how many rows. `run/3` plates it up as a `Loaf.Page`. This guide assumes the `MyApp.OrderTable` from [defining a table](defining-a-table.md).
+A `Loaf.Request` says what you want: which attributes, which filters, what order, how many rows. `run/3` returns a `Loaf.Page`. This guide assumes the `MyApp.OrderTable` from [defining a table](defining-a-table.md).
 
 ```elixir
 request = %Loaf.Request{

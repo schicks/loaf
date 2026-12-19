@@ -1,6 +1,6 @@
 # Defining a table
 
-A **Table** is the dough: a **Grain** (the universe of rows), optional **Attribute Providers** (extra columns) and **Filters**, mixed into one API. Once it's defined, [running requests](running-requests.md) is the baking. Words like Grain and Provider are defined in the [glossary](../../GLOSSARY.md).
+A **Table** assembles a **Grain** (the universe of rows), optional **Attribute Providers** (extra columns) and **Filters** into one API. Once it's defined, see [running requests](running-requests.md). Words like Grain and Provider are defined in the [glossary](../../GLOSSARY.md).
 
 ```elixir
 # The universe of rows. `context` scopes it (tenant, current user, soft-delete...).

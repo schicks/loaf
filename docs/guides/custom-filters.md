@@ -1,6 +1,6 @@
 # Custom filters
 
-When the built-in filters don't fit, bake your own. A filter is a module that adds a predicate to the grain's query, using the `:grain` binding to reach the row it filters.
+When the built-in filters don't fit, write your own. A filter is a module that adds a predicate to the grain's query, using the `:grain` binding to reach the row it filters.
 
 ```elixir
 defmodule MyApp.Filters.HasItems do
