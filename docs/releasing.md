@@ -13,8 +13,7 @@ Releases go to [Hex](https://hex.pm/packages/loaf) from CI when you publish a Gi
    ```
 
    Copy the printed key. It is shown once.
-4. **Store it as a repository secret** named `HEX_API_KEY` (GitHub: Settings → Secrets and variables → Actions → New repository secret, or `gh secret set HEX_API_KEY`). Only the final publish step of the release workflow reads it.
-5. Optional hardening: move the secret into an Environment (for example `hex`) with required reviewers, and add `environment: hex` to the job in `.github/workflows/release.yml`, so every publish needs a click.
+4. **Store it as an environment secret.** In GitHub, Settings → Environments → New environment, named `hex-publish`. Add required reviewers, restrict deployment to the `v*` tag pattern, and add `HEX_API_KEY` under Environment secrets (or `gh secret set HEX_API_KEY --env hex-publish`). Do not also keep it as a repository secret, or any workflow can read it. The release job declares `environment: hex-publish`, so each release waits for a reviewer's approval before it starts.
 
 To rotate the key, revoke the old one with `mix hex.user key revoke github-actions` and repeat steps 3 and 4.
 
