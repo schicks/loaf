@@ -71,7 +71,7 @@ defmodule Loaf.Table do
       `{:ok, %{name => %{options: [%{value:, label:, count:}], truncated: boolean}}}`.
 
       Each facet is computed from the Request minus that filter's own value, and
-      ignores the Request's select, sort and paging (ADR 0005). `facet_opts` in the
+      ignores the Request's select, sort and paging ([ADR 0005](docs/adr/0005-facets-exclude-own-filter.md)). `facet_opts` in the
       Request configures each: `%{limit: 20, search: "acm"}`.
       """
       @spec facets(Loaf.Request.t(), term, :all | [atom], keyword) ::

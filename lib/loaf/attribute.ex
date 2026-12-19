@@ -5,7 +5,7 @@ defmodule Loaf.Attribute do
 
   `nullable` (default `true`) may be set to `false` for an attribute that is never
   null. It lets keyset paging add a range bound on the attribute when it is the
-  first sort key, which an index on it can use (see `Loaf.Keyset`). Declaring it
+  first sort key, which an index on it can use (see [Database best practices](docs/db-best-practices.md)). Declaring it
   for a column that does hold nulls drops those rows from paged results.
   """
 

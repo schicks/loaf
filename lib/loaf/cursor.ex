@@ -4,7 +4,7 @@ defmodule Loaf.Cursor do
 
   A token carries the boundary row's sort values and a hash of the sort spec it
   was issued for, so a token is rejected when the sort changes. Column names
-  never come from the token (ADR 0003, spec section 6).
+  never come from the token ([ADR 0003](docs/adr/0003-keyset-or-expansion-with-grain-key-tiebreak.md), spec section 6).
   """
 
   @version 1

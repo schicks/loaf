@@ -76,6 +76,9 @@ jobs:
           mix compile --warnings-as-errors
           mix test
 
+      - name: Build docs (no dead links)
+        run: mix docs --warnings-as-errors
+
       - name: Build package
         run: mix hex.build
 

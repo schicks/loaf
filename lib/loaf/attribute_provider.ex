@@ -22,7 +22,7 @@ defmodule Loaf.AttributeProvider do
       end
 
   `query/1` must yield **at most one row per grain key** and select a map with
-  the `join_key` and every declared attribute (ADR 0002). The library wraps it
+  the `join_key` and every declared attribute ([ADR 0002](docs/adr/0002-providers-unique-per-grain-key.md)). The library wraps it
   as a subquery and left-joins it to the grain only when a selected attribute,
   a sort key or (later) a filter needs it. It does not de-duplicate: pre-aggregate
   in your own query, and use `assert_unique_per_key!/3` in your tests.

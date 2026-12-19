@@ -70,3 +70,7 @@ jobs:
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
       - run: mix test
+      # Dead links and references to hidden modules or missing pages fail here.
+      - run: mix docs --warnings-as-errors
+        env:
+          MIX_ENV: dev

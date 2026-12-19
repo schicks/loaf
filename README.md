@@ -2,7 +2,7 @@
 
 An Elixir library for a standard query pattern on CRUD applications: a **Table** assembles a universe of rows (the **Grain**), optional extra columns (**Attribute Providers**) and stackable **Filters** into one API that returns a **Page** with keyset pagination, a total count and **Facets** for filter UIs. It is built by composing `Ecto.Query`s and targets Postgres only.
 
-Vocabulary is in [`GLOSSARY.md`](GLOSSARY.md), the design in [`docs/spec.md`](docs/spec.md) and the reasoning behind the hard-to-reverse choices in the ADRs under `docs/adr/`. Indexing and other advice for large tables is in [`docs/db-best-practices.md`](docs/db-best-practices.md), backed by the benchmark in [`bench/`](bench/README.md) (`mise run bench`).
+Vocabulary is in [`GLOSSARY.md`](GLOSSARY.md), the design in [`docs/spec.md`](docs/spec.md) and the reasoning behind the hard-to-reverse choices in the [decision records](https://github.com/schicks/loaf/tree/main/docs/adr). Indexing and other advice for large tables is in [`docs/db-best-practices.md`](docs/db-best-practices.md), backed by the benchmark in [`bench/`](https://github.com/schicks/loaf/blob/main/bench/README.md) (`mise run bench`).
 
 ## Installation
 
@@ -132,7 +132,7 @@ A filter may declare `providers/1` (to have providers joined for it), `validate/
 
 ### Testing providers
 
-An Attribute Provider must yield at most one row per grain key (ADR 0002). The library does not de-duplicate, so check your providers against realistic data in a test:
+An Attribute Provider must yield at most one row per grain key ([ADR 0002](docs/adr/0002-providers-unique-per-grain-key.md)). The library does not de-duplicate, so check your providers against realistic data in a test:
 
 ```elixir
 Loaf.AttributeProvider.assert_unique_per_key!(MyApp.Tables.OrderTotals, MyApp.Repo)
@@ -159,9 +159,9 @@ page.rows
 #=>  %{id: {:orders, 7}, status: "open", type: :orders}, ...]
 ```
 
-The `sort` is the default order and must fit in the shared attributes. Ids combine the Member's tag with its Grain key, so they are unique across the list. Each Member runs as its own query and they are joined with `UNION ALL`; no Member reads more than a page. A built-in `type` attribute holds the tag, can be sorted (by Member order) and filtered (`filters: %{type: [:refunds]}` skips the other Members), and `MyApp.Timeline.facets/4` returns its facet with a count per Member. See `Loaf.Multigrain` and ADRs 0006 and 0007.
+The `sort` is the default order and must fit in the shared attributes. Ids combine the Member's tag with its Grain key, so they are unique across the list. Each Member runs as its own query and they are joined with `UNION ALL`; no Member reads more than a page. A built-in `type` attribute holds the tag, can be sorted (by Member order) and filtered (`filters: %{type: [:refunds]}` skips the other Members), and `MyApp.Timeline.facets/4` returns its facet with a count per Member. See `Loaf.Multigrain` and ADRs [0006](docs/adr/0006-multigrain-is-a-union-of-independent-branches.md) and [0007](docs/adr/0007-grains-declare-their-key-type.md).
 
-Members rarely share every column: a refund has an internal approver, an order does not. Any selectable attribute of a Member that isn't in `attributes:` is a **Detail Attribute**: select it by name and it comes back under `:details`, only on rows of Members that have it (`%{id: {:refunds, "6b0b..."}, details: %{approver: "dana"}}` beside `%{id: {:orders, 7}}`). Detail attributes can't be sorted or filtered by (list one in `attributes:` to share it), and are read in one extra query per Member on the page, only when selected (ADR 0008).
+Members rarely share every column: a refund has an internal approver, an order does not. Any selectable attribute of a Member that isn't in `attributes:` is a **Detail Attribute**: select it by name and it comes back under `:details`, only on rows of Members that have it (`%{id: {:refunds, "6b0b..."}, details: %{approver: "dana"}}` beside `%{id: {:orders, 7}}`). Detail attributes can't be sorted or filtered by (list one in `attributes:` to share it), and are read in one extra query per Member on the page, only when selected ([ADR 0008](docs/adr/0008-multigrain-detail-attributes-are-read-after-the-union.md)).
 
 ## Development setup
 
@@ -172,4 +172,4 @@ mise run test                # starts local Postgres, runs mix test
 mix docs                     # builds the docs into doc/
 ```
 
-`mise.toml` pins Erlang/Elixir; `scripts/postgres.sh` installs and runs a throwaway Postgres 16 (user/password `postgres`). CI runs format check, compile with warnings as errors and the tests against a Postgres 16 service. Maintainers: releases are cut from a GitHub release, see [`docs/releasing.md`](docs/releasing.md).
+`mise.toml` pins Erlang/Elixir; `scripts/postgres.sh` installs and runs a throwaway Postgres 16 (user/password `postgres`). CI runs format check, compile with warnings as errors and the tests against a Postgres 16 service. Maintainers: releases are cut from a GitHub release, see [`docs/releasing.md`](https://github.com/schicks/loaf/blob/main/docs/releasing.md).
