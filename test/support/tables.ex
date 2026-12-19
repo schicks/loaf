@@ -3,7 +3,11 @@ defmodule Loaf.Test.OrdersGrain do
   use Loaf.Grain,
     key: :id,
     key_type: :id,
-    attributes: [:status, placed_on: [sortable: true], customer_id: [selectable: false]]
+    attributes: [
+      :status,
+      placed_on: [sortable: true, nullable: false],
+      customer_id: [selectable: false]
+    ]
 
   import Ecto.Query
 
@@ -210,7 +214,11 @@ defmodule Loaf.Test.RefundsGrain do
   use Loaf.Grain,
     key: :id,
     key_type: :binary_id,
-    attributes: [:status, placed_on: [sortable: true], total_cents: [sortable: true]]
+    attributes: [
+      :status,
+      placed_on: [sortable: true, nullable: false],
+      total_cents: [sortable: true]
+    ]
 
   import Ecto.Query
 

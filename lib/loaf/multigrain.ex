@@ -28,7 +28,8 @@ defmodule Loaf.Multigrain do
     * `attributes:` (required): the names of the shared Attributes. Every Member
       must have an Attribute of each name; there is no renaming, so alias a column
       inside the Member (for example with an Attribute Provider). An Attribute is
-      only selectable, or sortable, when it is so in every Member.
+      only selectable, or sortable, when it is so in every Member, and non-nullable
+      only when it is in every Member.
     * `filters:` (required, may be `[]`): the names of the shared Filters. Every
       Member must have a Filter of each name, and the request's value is passed to
       each Member's own Filter. A Filter that only some Members have is not offered.
@@ -62,6 +63,14 @@ defmodule Loaf.Multigrain do
   `page_size + 1` limit), so a Member never reads more than a page, and the union is
   re-sorted and limited once more. The total is the sum of each Member's own count,
   computed as one `UNION ALL`. Everything shares the Request's `context`.
+
+  ## Indexes
+
+  Each branch reads only what its own sort needs when its Table has an index on the
+  first sort attribute and the key, for example `(placed_on DESC NULLS LAST, id)`;
+  without one it scans its whole table per page, for every Member. Declare a sort
+  attribute that is never null with `nullable: false` (see `Loaf.Attribute`) so
+  that paging forward can use the index for the keyset predicate too.
 
   The shared Attributes of different Members must have types Postgres can unite
   (`date` with `date`; not `text` with `integer`). Loaf does not cast them: a mismatch
@@ -178,7 +187,8 @@ defmodule Loaf.Multigrain do
         %Attribute{
           name: name,
           sortable: Enum.all?(found, & &1.sortable),
-          selectable: Enum.all?(found, & &1.selectable)
+          selectable: Enum.all?(found, & &1.selectable),
+          nullable: Enum.any?(found, & &1.nullable)
         }
       end
 

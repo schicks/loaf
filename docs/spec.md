@@ -96,6 +96,7 @@ The core consumes this typed struct. `Loaf.Request.from_params/2` builds one fro
 - The keyset predicate is an expanded `OR`/`AND` chain with null-aware comparisons, all values bound as parameters.
 - Cursor: opaque, unsigned base64 token of the boundary row's sort values plus a hash of the sort spec. A token whose hash does not match the current sort returns `{:error, :invalid_cursor}`. Column names never come from the token.
 - Forward (`after`) and backward (`before`) paging both supported; backward queries reverse the order, then restore it.
+- The predicate also carries a redundant range bound on the first sort column so an index on it applies: always when paging backward, and when paging forward over an attribute declared `nullable: false` (default `true`).
 
 ## 7. Page
 

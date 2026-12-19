@@ -17,6 +17,13 @@ publish otherwise. See [docs/releasing.md](docs/releasing.md).
   a built-in type attribute with a filter and facet, and run as a `UNION ALL` of independent
   Member queries.
 - `Loaf.Grain` accepts `key_type:`, required of Grains used by a Multigrain.
+- `nullable: false` on an attribute, which lets keyset paging forward use an index on it.
+
+### Changed
+
+- Keyset paging adds a redundant range bound on the first sort column, so a deep page can use an
+  index on it instead of scanning from the start: always when paging backward, and when paging
+  forward over an attribute declared `nullable: false`.
 
 ## [0.1.0] - 2026-12-17
 

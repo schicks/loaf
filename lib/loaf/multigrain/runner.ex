@@ -45,7 +45,8 @@ defmodule Loaf.Multigrain.Runner do
         selected: selected,
         type: type,
         context: context,
-        member_filters: member_filters
+        member_filters: member_filters,
+        first_non_null: first_non_null?(columns, attributes)
       }
 
       fetch(repo, live, members, plan, request, cursor)
@@ -135,6 +136,15 @@ defmodule Loaf.Multigrain.Runner do
     end)
   end
 
+  # The ordinal and key text are never null, a shared attribute only if no Member's
+  # can be.
+  defp first_non_null?([{:common, name, _dir} | _], attributes) do
+    {:common, attribute} = Map.fetch!(attributes, name)
+    attribute.nullable == false
+  end
+
+  defp first_non_null?(_columns, _attributes), do: true
+
   # `sort` is `[{:common, name, dir}]`. Sorting by the type attribute sorts by the
   # ordinal. The ordinal and key text then follow unless already in the sort, so the
   # order is total (ADR 0003, 0006).
@@ -218,8 +228,11 @@ defmodule Loaf.Multigrain.Runner do
 
     seek = fn query ->
       case cursor do
-        nil -> query
-        {kind, values} -> Keyset.seek(query, columns, values, kind)
+        nil ->
+          query
+
+        {kind, values} ->
+          Keyset.seek(query, columns, values, kind, first_non_null: plan.first_non_null)
       end
     end
 

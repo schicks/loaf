@@ -17,6 +17,13 @@ defmodule Loaf.Keyset do
   #
   # where "after" and "=" are NULL-aware. All boundary values are bound as
   # parameters; column names never come from a cursor.
+  #
+  # The OR chain alone is not an index condition, so Postgres scans the index from
+  # its start and filters, which is slow deep into a large table. `seek/5` therefore
+  # also adds a redundant range bound on the first column, which an index on it can
+  # use. It is only sound when it cannot exclude rows the chain keeps: paging
+  # `:before` a non-null value (nulls sort last, so none come before it), or paging
+  # `:after` one when the column is known never to be null (`first_non_null: true`).
 
   import Ecto.Query
 
@@ -46,9 +53,14 @@ defmodule Loaf.Keyset do
   @doc """
   Restricts to rows strictly after (`:after`) or before (`:before`) the boundary
   `values`, one per column, in the sort order.
+
+  `first_non_null: true` says the first column is never null, which lets paging
+  `:after` add the index-friendly bound too.
   """
-  @spec seek(Ecto.Query.t(), [column], [term], kind) :: Ecto.Query.t()
-  def seek(query, columns, values, kind) do
+  @spec seek(Ecto.Query.t(), [column], [term], kind, keyword) :: Ecto.Query.t()
+  def seek(query, columns, values, kind, opts \\ []) do
+    query = bound(query, hd(columns), hd(values), kind, Keyword.get(opts, :first_non_null, false))
+
     {disjuncts, _equalities} =
       columns
       |> Enum.zip(values)
@@ -68,6 +80,20 @@ defmodule Loaf.Keyset do
       [] -> where(query, false)
       disjuncts -> where(query, ^any(disjuncts))
     end
+  end
+
+  # A redundant, non-strict range bound on the first column (see the header).
+  defp bound(query, _column, nil, _kind, _non_null), do: query
+  defp bound(query, _column, _value, :after, false), do: query
+
+  defp bound(query, {source, name, dir}, value, kind, _non_null) do
+    e = expr(source, name)
+
+    # After a value in an ascending column, or before one in a descending column,
+    # the bound is `>=`; otherwise `<=`.
+    if kind == :after == (dir == :asc),
+      do: where(query, ^dynamic([], ^e >= ^value)),
+      else: where(query, ^dynamic([], ^e <= ^value))
   end
 
   # `column` is strictly after/before `value`. nil when nothing can be.

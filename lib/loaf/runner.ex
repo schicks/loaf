@@ -23,7 +23,14 @@ defmodule Loaf.Runner do
          columns = with_key_tiebreak(sort, key),
          {:ok, cursor} <- decode_cursor(request.cursor, columns) do
       filtered = filtered_query(grain, context, active)
-      plan = %{key: key, selected: selected, columns: columns, context: context}
+
+      plan = %{
+        key: key,
+        selected: selected,
+        columns: columns,
+        context: context,
+        attributes: attributes
+      }
 
       fetch(repo, filtered, plan, request, cursor)
     end
@@ -132,7 +139,7 @@ defmodule Loaf.Runner do
     rows =
       filtered
       |> with_attributes(plan)
-      |> seek(columns, cursor)
+      |> seek(columns, cursor, plan.attributes, key)
       |> Keyset.order(columns, direction)
       |> limit(^limit)
       |> repo.all()
@@ -185,8 +192,23 @@ defmodule Loaf.Runner do
       else: sort ++ [{:grain, key, :asc}]
   end
 
-  defp seek(query, _columns, nil), do: query
-  defp seek(query, columns, {kind, values}), do: Keyset.seek(query, columns, values, kind)
+  defp seek(query, _columns, nil, _attributes, _key), do: query
+
+  defp seek(query, columns, {kind, values}, attributes, key) do
+    Keyset.seek(query, columns, values, kind,
+      first_non_null: non_null?(hd(columns), attributes, key)
+    )
+  end
+
+  # The grain key is never null; any other attribute only if it says so.
+  defp non_null?({:grain, key, _dir}, _attributes, key), do: true
+
+  defp non_null?({_source, name, _dir}, attributes, _key) do
+    case attributes do
+      %{^name => {_source, %{nullable: false}}} -> true
+      _ -> false
+    end
+  end
 
   # The rows a request is about: the grain's scoped base query and the request's
   # filters. The page query and the count query both start from this one function
