@@ -23,7 +23,7 @@ defmodule Loaf.MixProject do
           "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md"
         },
         files:
-          ~w(lib mix.exs README.md LICENSE CHANGELOG.md GLOSSARY.md docs/spec.md docs/db-best-practices.md docs/releasing.md docs/adr)
+          ~w(lib mix.exs README.md LICENSE CHANGELOG.md GLOSSARY.md docs/spec.md docs/db-best-practices.md docs/guides docs/releasing.md docs/adr)
       ],
       source_url: @source_url,
       docs: docs()
@@ -55,13 +55,21 @@ defmodule Loaf.MixProject do
       extras:
         [
           "README.md",
+          "docs/guides/defining-a-table.md",
+          "docs/guides/running-requests.md",
+          "docs/guides/custom-filters.md",
+          "docs/guides/multigrain.md",
           "docs/db-best-practices.md",
           "docs/spec.md",
           "GLOSSARY.md",
           "CHANGELOG.md"
         ] ++ Path.wildcard("docs/adr/*.md"),
       groups_for_extras: [
-        Guides: ["README.md", "docs/db-best-practices.md"],
+        Guides: [
+          "README.md",
+          ~r{docs/guides/},
+          "docs/db-best-practices.md"
+        ],
         Design: ["docs/spec.md", "GLOSSARY.md"],
         Decisions: ~r{docs/adr/}
       ],
