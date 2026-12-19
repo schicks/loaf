@@ -254,8 +254,8 @@ defmodule Loaf.Test.Timeline do
     ],
     attributes: [:status, :placed_on, :total_cents],
     filters: [:status, :placed, :total],
-    sort: [placed_on: :desc],
-    # Refunds have an internal approver that orders have no counterpart for; orders
-    # have a customer through a provider that refunds do not.
-    details: [refunds: [:approver], orders: [:customer_name]]
+    # Refunds have an internal approver that orders have no counterpart for, and
+    # orders have a customer through a provider that refunds do not: both are Detail
+    # Attributes, as neither is listed in `attributes:`.
+    sort: [placed_on: :desc]
 end

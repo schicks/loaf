@@ -16,9 +16,9 @@ defmodule Loaf.Multigrain.Runner do
   # Ties break by ordinal and then the key columns, so within a Member they follow the
   # key's own order and an index on (sort attribute, key) can serve them.
   #
-  # Details (a Member's own Attributes) are not in the union. Once the page's rows are
+  # Detail Attributes (a Member's own) are not in the union. Once the page's rows are
   # known, each Member on it is asked for its Details of just those keys, and they are
-  # merged into the rows. A row has only the Details its own Member declares.
+  # merged into the rows. A row has only its own Member's, under `:details`.
   #
   # Sort columns are `{source, name, dir}` like a Table's; `source` is `:common`
   # (a shared attribute), `:ordinal` or `:key`. Each branch turns them into real
@@ -338,7 +338,7 @@ defmodule Loaf.Multigrain.Runner do
     ArgumentError -> value
   end
 
-  # `%{id: {tag, key}, ...selected}`, with the row's own Details.
+  # `%{id: {tag, key}, ...selected}`, with `details: %{...}` for the row's own Member.
   defp output(row, members, plan, details) do
     {tag, table, _} = Enum.at(members, row.__ordinal)
     column = key_column(Enum.find_index(plan.groups, &(&1 == table.grain().key_type())))
@@ -349,8 +349,11 @@ defmodule Loaf.Multigrain.Runner do
       name, acc when name == plan.type -> Map.put(acc, name, tag)
       name, acc -> Map.put(acc, name, Map.fetch!(row, name))
     end)
-    |> Map.merge(Map.get(details, id, %{}))
+    |> put_details(Map.get(details, id, %{}))
   end
+
+  defp put_details(row, details) when map_size(details) == 0, do: row
+  defp put_details(row, details), do: Map.put(row, :details, details)
 
   # `%{{tag, key} => %{detail => value}}` for the rows of the page: one query per Member
   # that is on the page and declares a selected Detail, for just those keys.

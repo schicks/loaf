@@ -39,34 +39,29 @@ defmodule Loaf.Multigrain do
     * `repo:` (required): the default `Ecto.Repo`, overridable per call. Every
       Member runs on it.
     * `type_attribute:` (default `:type`): the name of the **Type Attribute**.
-    * `details:` (default `[]`): the **Details** of each Member, `tag: [names]`.
 
-  ## Details
+  ## Detail Attributes
 
   Members rarely share every column. A refund needs an internal approver that an
-  order does not have, and the other way round. A **Detail** is an Attribute that one
-  Member declares for itself:
-
-      use Loaf.Multigrain,
-        members: [orders: MyApp.OrderTable, refunds: MyApp.RefundTable],
-        attributes: [:status, :happened_on],
-        details: [refunds: [:approver], orders: [:shipping_method]],
-        # ...
+  order does not have, and the other way round. Every selectable Attribute of a
+  Member that is not in `attributes:` is one of its **Detail Attributes**, with
+  nothing to declare:
 
       {:ok, page} = MyApp.Timeline.run(%Loaf.Request{select: [:status, :approver]}, context)
       page.rows
-      #=> [%{id: {:refunds, "6b0b…"}, status: "paid", approver: "dana"},
+      #=> [%{id: {:refunds, "6b0b…"}, status: "paid", details: %{approver: "dana"}},
       #=>  %{id: {:orders, 7}, status: "open"}, …]
 
-  A Detail is any selectable Attribute of the Member's Table, from its Grain or an
-  Attribute Provider. It is selected by name like a shared Attribute, but only rows
-  of the Members that declare it carry the key; the others simply do not have it. Two
-  Members may declare a Detail of the same name, and each row gets its own Member's.
-  A Detail's name must not be a shared Attribute's or the Type Attribute's.
+  They are selected by name in `select`, like the shared Attributes, and come back
+  under the row's `:details` key, which a row has only if at least one selected
+  Detail Attribute belongs to its Member. Two Members may have one of the same name,
+  and each row gets its own Member's. They can be neither sorted nor filtered by.
+  They are not part of the union, so they cost nothing when not selected, and when
+  they are, they are read in one extra query per Member on the page, for just the
+  rows on it (ADR 0008).
 
-  A Detail can be neither sorted nor filtered by: it is not part of the union, so it
-  costs nothing when it is not selected, and when it is, it is read in one extra
-  query per Member on the page, for just the rows on it (never the whole Member).
+  A Member attribute named like the Type Attribute, and a shared Attribute or the
+  Type Attribute named `:details`, are compile errors.
 
   ## Ids
 
@@ -116,7 +111,6 @@ defmodule Loaf.Multigrain do
     attributes = fetch_option!(opts, :attributes, __CALLER__)
     filters = fetch_option!(opts, :filters, __CALLER__)
     sort = fetch_option!(opts, :sort, __CALLER__)
-    details = Keyword.get(opts, :details, [])
     type_attribute = Keyword.get(opts, :type_attribute, :type)
 
     quote do
@@ -134,10 +128,10 @@ defmodule Loaf.Multigrain do
       @doc "The default sort."
       def sort, do: unquote(sort)
 
-      @doc "The Details of each Member, as `[{tag, [name]}]` in Member order."
-      def details, do: Loaf.Multigrain.details(members(), unquote(details))
+      @doc "The Detail Attributes of each Member, as `[{tag, [name]}]` in Member order."
+      def details, do: Loaf.Multigrain.details(members(), unquote(attributes))
 
-      @doc "The distinct Details, by name, as selectable Attributes."
+      @doc "The distinct Detail Attributes, by name, as selectable Attributes."
       def detail_attributes, do: Loaf.Multigrain.detail_attributes(details())
 
       @doc "The shared Attributes and the Type Attribute, by name."
@@ -205,26 +199,17 @@ defmodule Loaf.Multigrain do
   defp label(tag), do: tag |> Atom.to_string() |> String.replace("_", " ") |> String.capitalize()
 
   @doc false
-  # Normalises `details:` into `[{tag, [name]}]`, in Member order. Whether the names
-  # exist is checked when the Multigrain compiles.
-  def details(members, details) when is_list(details) do
-    tags = Enum.map(members, &elem(&1, 0))
+  # Each Member's selectable Attributes that are not shared, by name.
+  def details(members, shared) do
+    for {tag, table, _} <- members do
+      names =
+        for %Attribute{name: name, selectable: true} <- table.attributes(),
+            name not in shared,
+            do: name
 
-    Enum.each(details, fn
-      {tag, names} when is_atom(tag) and is_list(names) ->
-        if tag not in tags,
-          do: raise(ArgumentError, "details for #{inspect(tag)}, which is not a member")
-
-      other ->
-        raise ArgumentError,
-              "a details entry must be `tag: [names]`, got: #{inspect(other)}"
-    end)
-
-    for tag <- tags, do: {tag, Keyword.get(details, tag, [])}
+      {tag, Enum.sort(names)}
+    end
   end
-
-  def details(_members, other),
-    do: raise(ArgumentError, ":details must be a keyword list, got: #{inspect(other)}")
 
   @doc false
   def detail_attributes(details) do

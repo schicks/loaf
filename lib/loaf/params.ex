@@ -16,7 +16,7 @@ defmodule Loaf.Params do
         {Atom.to_string(name), {name, module, fopts}}
       end)
 
-    # A Multigrain's Details can be selected, but not sorted by.
+    # A Multigrain's Detail Attributes can be selected, but not sorted by.
     selectable = Map.merge(attributes, details(table))
 
     with {:ok, select} <- select(params["select"], selectable),

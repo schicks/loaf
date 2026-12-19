@@ -286,7 +286,7 @@ defmodule Loaf.MultigrainTest do
     end
   end
 
-  describe "details" do
+  describe "detail attributes" do
     setup c do
       Loaf.Test.Repo.update_all(
         from(r in Loaf.Test.Refund, where: r.id == ^c.r1.id),
@@ -296,14 +296,27 @@ defmodule Loaf.MultigrainTest do
       :ok
     end
 
-    test "a Member's own attributes appear only on that Member's rows", c do
+    test "a Member's own attributes are nested under details, on that Member's rows only", c do
+      name = c.customer.name
+
       assert {:ok, page} = Timeline.run(request(select: [:status, :approver, :customer_name]))
 
       assert page.rows == [
-               %{id: {:refunds, c.r2.id}, status: "pending", approver: nil},
-               %{id: {:orders, c.o2.id}, status: "shipped", customer_name: c.customer.name},
-               %{id: {:refunds, c.r1.id}, status: "paid", approver: "dana"},
-               %{id: {:orders, c.o1.id}, status: "open", customer_name: c.customer.name}
+               %{id: {:refunds, c.r2.id}, status: "pending", details: %{approver: nil}},
+               %{id: {:orders, c.o2.id}, status: "shipped", details: %{customer_name: name}},
+               %{id: {:refunds, c.r1.id}, status: "paid", details: %{approver: "dana"}},
+               %{id: {:orders, c.o1.id}, status: "open", details: %{customer_name: name}}
+             ]
+    end
+
+    test "a row has no details key when none of the selected ones are its Member's", c do
+      assert {:ok, page} = Timeline.run(request(select: [:approver]))
+
+      assert page.rows == [
+               %{id: {:refunds, c.r2.id}, details: %{approver: nil}},
+               %{id: {:orders, c.o2.id}},
+               %{id: {:refunds, c.r1.id}, details: %{approver: "dana"}},
+               %{id: {:orders, c.o1.id}}
              ]
     end
 
@@ -312,41 +325,41 @@ defmodule Loaf.MultigrainTest do
       assert Enum.all?(page.rows, &(Map.keys(&1) |> Enum.sort() == [:id, :status]))
     end
 
-    test "are read for the rows on the page, and only for Members on it", c do
+    test "are read only for Members that are on the page", c do
       assert {:ok, page} =
                Timeline.run(request(select: [:approver], filters: %{type: [:refunds]}))
 
-      assert Enum.map(page.rows, & &1.approver) == [nil, "dana"]
+      assert Enum.map(page.rows, & &1.details.approver) == [nil, "dana"]
       assert ids(page) == [{:refunds, c.r2.id}, {:refunds, c.r1.id}]
     end
 
     test "follow the rows across pages and backward", c do
       assert {:ok, first} = Timeline.run(request(select: [:approver], page_size: 3))
+      cursor = {:after, first.next_cursor}
 
       assert {:ok, second} =
-               Timeline.run(
-                 request(select: [:approver], page_size: 3, cursor: {:after, first.next_cursor})
-               )
+               Timeline.run(request(select: [:approver], page_size: 3, cursor: cursor))
 
       assert second.rows == [%{id: {:orders, c.o1.id}}]
 
+      cursor = {:before, second.prev_cursor}
+
       assert {:ok, back} =
-               Timeline.run(
-                 request(select: [:approver], page_size: 3, cursor: {:before, second.prev_cursor})
-               )
+               Timeline.run(request(select: [:approver], page_size: 3, cursor: cursor))
 
       assert back.rows == first.rows
-      assert %{approver: "dana"} = Enum.find(back.rows, &(&1.id == {:refunds, c.r1.id}))
+
+      assert %{details: %{approver: "dana"}} =
+               Enum.find(back.rows, &(&1.id == {:refunds, c.r1.id}))
     end
 
     test "respect the context", c do
-      other = customer!()
-      refund!(other, %{approver: "erin"})
+      refund!(customer!(), %{approver: "erin"})
 
       assert {:ok, page} =
                Timeline.run(request(select: [:approver]), %{customer_id: c.customer.id})
 
-      assert Enum.flat_map(page.rows, &List.wrap(Map.get(&1, :approver))) == ["dana"]
+      assert for(%{details: %{approver: approver}} <- page.rows, do: approver) == [nil, "dana"]
     end
 
     test "cannot be sorted by or filtered on" do
@@ -357,11 +370,17 @@ defmodule Loaf.MultigrainTest do
                Timeline.run(request(filters: %{approver: "dana"}))
     end
 
-    test "can be selected from params" do
+    test "an attribute that is not selectable is not one" do
+      assert {:error, {:unknown_attribute, :customer_id}} =
+               Timeline.run(request(select: [:customer_id]))
+    end
+
+    test "can be selected from params, but not sorted by" do
       assert {:ok, %Request{select: [:approver]} = request} =
                Request.from_params(Timeline, %{"select" => "approver"})
 
-      assert {:ok, %Page{rows: [%{approver: nil}, _, %{approver: "dana"}, _]}} =
+      assert {:ok,
+              %Page{rows: [%{details: %{approver: nil}}, _, %{details: %{approver: "dana"}}, _]}} =
                Timeline.run(request)
 
       assert {:error, {:unknown_attribute, "approver"}} =
@@ -369,8 +388,13 @@ defmodule Loaf.MultigrainTest do
     end
 
     test "are listed" do
-      assert Timeline.details() == [orders: [:customer_name], refunds: [:approver]]
-      assert Enum.map(Timeline.detail_attributes(), & &1.name) == [:approver, :customer_name]
+      assert Timeline.details() == [
+               orders: [:customer_name, :customer_region, :item_count],
+               refunds: [:approver]
+             ]
+
+      assert Enum.map(Timeline.detail_attributes(), & &1.name) ==
+               [:approver, :customer_name, :customer_region, :item_count]
     end
   end
 

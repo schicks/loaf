@@ -13,7 +13,7 @@ defmodule Loaf.Multigrain.Validate do
     members!(members)
     names = names!(module, members, type_attribute)
     sort!(module.sort(), module.attributes(), names)
-    details!(module.details(), members, names)
+    details!(module.details(), module.attributes(), type_attribute)
     :ok
   end
 
@@ -83,46 +83,25 @@ defmodule Loaf.Multigrain.Validate do
     attributes
   end
 
-  # Each Detail is a selectable Attribute of its own Member, listed once, and does not
-  # take the name of a shared Attribute or the Type Attribute.
-  defp details!(details, members, shared) do
-    tables = Map.new(members, fn {tag, table, _} -> {tag, table} end)
+  # The row's `:details` key must be free, and a Member's Detail Attribute cannot
+  # take the Type Attribute's name, which `select` would resolve to the tag.
+  defp details!(details, attributes, type_attribute) do
+    if type_attribute == :details or Enum.any?(attributes, &(&1.name == :details)),
+      do:
+        raise(
+          ArgumentError,
+          "a shared attribute or the type attribute is named :details, " <>
+            "which is the key of a row's Detail Attributes"
+        )
 
     Enum.each(details, fn {tag, names} ->
-      case names -- Enum.uniq(names) do
-        [] ->
-          :ok
-
-        [dup | _] ->
-          raise ArgumentError, "detail #{inspect(dup)} of #{inspect(tag)} is listed twice"
-      end
-
-      attributes = Map.fetch!(tables, tag).attributes()
-
-      Enum.each(names, fn name ->
-        cond do
-          not is_atom(name) or is_nil(name) ->
-            raise ArgumentError, "a detail must be an atom, got: #{inspect(name)}"
-
-          name in shared ->
-            raise ArgumentError,
-                  "detail #{inspect(name)} of #{inspect(tag)} clashes with a shared attribute " <>
-                    "or the type attribute"
-
-          true ->
-            case Enum.find(attributes, &(&1.name == name)) do
-              nil ->
-                raise ArgumentError, "member #{inspect(tag)} has no attribute #{inspect(name)}"
-
-              %{selectable: false} ->
-                raise ArgumentError,
-                      "detail #{inspect(name)} of #{inspect(tag)} is not selectable"
-
-              _ ->
-                :ok
-            end
-        end
-      end)
+      if type_attribute in names,
+        do:
+          raise(
+            ArgumentError,
+            "member #{inspect(tag)} has an attribute named like the type attribute " <>
+              "#{inspect(type_attribute)}; set `type_attribute:` to another name"
+          )
     end)
   end
 

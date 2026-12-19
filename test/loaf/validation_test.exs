@@ -210,35 +210,22 @@ defmodule Loaf.ValidationTest do
       )
     end
 
-    test "details must be selectable attributes of their own member, with their own names" do
+    test "the type attribute's name cannot also be a member's own attribute" do
       base =
         "#{@members}, attributes: [:status, :placed_on], filters: [], sort: [placed_on: :asc]"
 
-      assert [{_, _}] = compile_multigrain("#{base}, details: [refunds: [:approver]]")
-
+      # Refunds have an `:approver` that is not shared; naming the type attribute that
+      # would make `select: [:approver]` mean the tag.
       assert_multigrain_error(
-        "#{base}, details: [orders: [:approver]]",
-        ~r/member :orders has no attribute :approver/
+        "#{base}, type_attribute: :approver",
+        ~r/member :refunds has an attribute named like the type attribute :approver/
       )
+    end
 
+    test "no shared attribute may be named :details, the key of a row's detail attributes" do
       assert_multigrain_error(
-        "#{base}, details: [orders: [:customer_id]]",
-        ~r/detail :customer_id of :orders is not selectable/
-      )
-
-      assert_multigrain_error(
-        "#{base}, details: [refunds: [:status]]",
-        ~r/detail :status of :refunds clashes with a shared attribute/
-      )
-
-      assert_multigrain_error(
-        "#{base}, details: [refunds: [:approver, :approver]]",
-        ~r/detail :approver of :refunds is listed twice/
-      )
-
-      assert_multigrain_error(
-        "#{base}, details: [nope: [:approver]]",
-        ~r/details for :nope, which is not a member/
+        "#{@members}, attributes: [:placed_on], filters: [], sort: [placed_on: :asc], type_attribute: :details",
+        ~r/named :details/
       )
     end
 
