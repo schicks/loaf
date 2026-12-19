@@ -40,6 +40,22 @@ _Avoid_: Scope, actor
 The result of running a **Request**: rows, the total count, and **Cursors** for adjacent pages.
 _Avoid_: Result set, response
 
+**Multigrain**:
+A **Table**-like module that unions several **Members** over a shared set of **Attributes** and **Filters**, so rows of different **Grains** read as one sorted list (a timeline, say). It declares the default sort, which must fit within the shared **Attributes**.
+_Avoid_: Union, combined table, timeline
+
+**Member**:
+A **Table** taking part in a **Multigrain**; its rows appear under its **Tag**.
+_Avoid_: Branch, source
+
+**Tag**:
+The atom naming a **Member**. Combined with a **Grain** key it forms a row id that is unique across the whole **Multigrain**.
+_Avoid_: Type (as the name of the atom), discriminator
+
+**Type Attribute**:
+The **Multigrain**'s own **Attribute**, whose value is each row's **Tag**. It sorts by **Member** order and has a **Filter** of the same name, which also offers a **Facet**: the only one a **Multigrain** has.
+_Avoid_: Type column, source column
+
 **Cursor**:
 An opaque token marking a position in a sorted **Table** from which the next or previous **Page** is taken.
 _Avoid_: Offset, page token

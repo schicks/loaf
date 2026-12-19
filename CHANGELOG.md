@@ -10,6 +10,14 @@ publish otherwise. See [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+
+- `Loaf.Multigrain`: combines several Tables over a shared set of attributes and filters into one
+  sorted, paged list (a timeline of orders and refunds, say). Rows have ids like `{:orders, 42}`,
+  a built-in type attribute with a filter and facet, and run as a `UNION ALL` of independent
+  Member queries.
+- `Loaf.Grain` accepts `key_type:`, required of Grains used by a Multigrain.
+
 ## [0.1.0] - 2026-12-17
 
 Initial release.

@@ -23,6 +23,11 @@ defmodule Loaf.Grain do
   attributes and the order come from the request.
 
   Only single-field keys are supported so far.
+
+  A Grain used as a Member of a `Loaf.Multigrain` must also declare `key_type:`,
+  the Ecto type of its key (`:integer`, `:binary_id`, `:string`...), so that
+  a row id can carry the native key (`{:orders, 42}`) even though keys of
+  different Members cannot share a column type in a union.
   """
 
   alias Loaf.Attribute
@@ -35,6 +40,14 @@ defmodule Loaf.Grain do
 
   @doc "The grain fields that are Attributes."
   @callback attributes() :: [Attribute.t()]
+
+  @doc """
+  Optional. The Ecto type of the key; `nil` when not declared. Required of a
+  Grain used by a `Loaf.Multigrain` Member.
+  """
+  @callback key_type() :: Ecto.Type.t() | nil
+
+  @optional_callbacks key_type: 0
 
   defmacro __using__(opts) do
     key =
@@ -50,6 +63,8 @@ defmodule Loaf.Grain do
           raise ArgumentError,
                 "#{inspect(__CALLER__.module)}: use Loaf.Grain requires a :key"
       end
+
+    key_type = Keyword.get(opts, :key_type)
 
     attributes = opts |> Keyword.get(:attributes, []) |> Enum.map(&Attribute.new/1)
 
@@ -72,6 +87,9 @@ defmodule Loaf.Grain do
 
       @impl Loaf.Grain
       def key, do: unquote(key)
+
+      @impl Loaf.Grain
+      def key_type, do: unquote(Macro.escape(key_type))
 
       @impl Loaf.Grain
       def attributes, do: unquote(attributes)

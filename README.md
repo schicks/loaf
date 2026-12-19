@@ -138,6 +138,29 @@ An Attribute Provider must yield at most one row per grain key (ADR 0002). The l
 Loaf.AttributeProvider.assert_unique_per_key!(MyApp.Tables.OrderTotals, MyApp.Repo)
 ```
 
+## A Multigrain
+
+Grains that don't line up (orders and refunds, say) can share one sorted, paged list. A **Multigrain** takes several Tables, the **Members**, that provide the same attributes and filters by name:
+
+```elixir
+# Each Member's Grain also declares `key_type:`, e.g. `use Loaf.Grain, key: :id, key_type: :integer, ...`
+defmodule MyApp.Timeline do
+  use Loaf.Multigrain,
+    repo: MyApp.Repo,
+    members: [orders: MyApp.OrderTable, refunds: {MyApp.RefundTable, label: "Money back"}],
+    attributes: [:status, :placed_on],
+    filters: [:status, :placed],
+    sort: [placed_on: :desc]
+end
+
+{:ok, page} = MyApp.Timeline.run(%Loaf.Request{select: [:status, :type]}, context)
+page.rows
+#=> [%{id: {:refunds, "6b0b..."}, status: "paid", type: :refunds},
+#=>  %{id: {:orders, 7}, status: "open", type: :orders}, ...]
+```
+
+The `sort` is the default order and must fit in the shared attributes. Ids combine the Member's tag with its Grain key, so they are unique across the list. Each Member runs as its own query and they are joined with `UNION ALL`; no Member reads more than a page. A built-in `type` attribute holds the tag, can be sorted (by Member order) and filtered (`filters: %{type: [:refunds]}` skips the other Members), and `MyApp.Timeline.facets/4` returns its facet with a count per Member. See `Loaf.Multigrain` and ADRs 0006 and 0007.
+
 ## Development setup
 
 ```sh

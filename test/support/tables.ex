@@ -2,6 +2,7 @@ defmodule Loaf.Test.OrdersGrain do
   @moduledoc false
   use Loaf.Grain,
     key: :id,
+    key_type: :id,
     attributes: [:status, placed_on: [sortable: true], customer_id: [selectable: false]]
 
   import Ecto.Query
@@ -201,4 +202,48 @@ defmodule Loaf.Test.OrderedOrdersTable do
   use Loaf.Table,
     grain: Loaf.Test.OrderedOrdersGrain,
     repo: Loaf.Test.Repo
+end
+
+defmodule Loaf.Test.RefundsGrain do
+  @moduledoc false
+  # A UUID key, so that a Multigrain with orders unites an integer and a uuid key.
+  use Loaf.Grain,
+    key: :id,
+    key_type: :binary_id,
+    attributes: [:status, placed_on: [sortable: true], total_cents: [sortable: true]]
+
+  import Ecto.Query
+
+  @impl true
+  def base_query(%{customer_id: customer_id}),
+    do: from(r in Loaf.Test.Refund, as: :grain, where: r.customer_id == ^customer_id)
+
+  def base_query(_context), do: from(r in Loaf.Test.Refund, as: :grain)
+end
+
+defmodule Loaf.Test.RefundsTable do
+  @moduledoc false
+  use Loaf.Table,
+    grain: Loaf.Test.RefundsGrain,
+    repo: Loaf.Test.Repo,
+    filters: [
+      status: {Loaf.Filters.InSet, field: :status},
+      placed: {Loaf.Filters.DateRange, field: :placed_on},
+      total: {Loaf.Filters.NumericRange, field: :total_cents}
+    ]
+end
+
+defmodule Loaf.Test.Timeline do
+  @moduledoc false
+  # Orders and refunds in one list. `total_cents` is on a provider for orders and on
+  # the grain for refunds; `total` is filtered through each Member's own filter.
+  use Loaf.Multigrain,
+    repo: Loaf.Test.Repo,
+    members: [
+      orders: Loaf.Test.OrdersTable,
+      refunds: {Loaf.Test.RefundsTable, label: "Money back"}
+    ],
+    attributes: [:status, :placed_on, :total_cents],
+    filters: [:status, :placed, :total],
+    sort: [placed_on: :desc]
 end

@@ -1,6 +1,8 @@
 defmodule Loaf.Runner do
   @moduledoc false
-  # Builds and executes the queries for `Loaf.Table.run/3`.
+  # Builds and executes the queries for `Loaf.Table.run/3`. The request
+  # validation, paging and cursor helpers are public (and undocumented) because
+  # `Loaf.Multigrain.Runner` shares them.
 
   import Ecto.Query
 
@@ -192,7 +194,7 @@ defmodule Loaf.Runner do
   # select, no sort and none of the joins that only selecting or sorting need:
   # any select or order_by on the grain's base query is discarded, since sorting
   # comes from the request.
-  defp filtered_query(grain, context, active_filters) do
+  def filtered_query(grain, context, active_filters) do
     query = grain.base_query(context)
 
     unless Ecto.Query.has_named_binding?(query, :grain) do
@@ -217,27 +219,27 @@ defmodule Loaf.Runner do
   defp total(_repo, _filtered, :none), do: nil
   defp total(repo, filtered, :exact), do: repo.aggregate(filtered, :count)
 
-  defp direction({:before, _}), do: :backward
-  defp direction(_), do: :forward
+  def direction({:before, _}), do: :backward
+  def direction(_), do: :forward
 
   # We fetch one more row than the page size to learn whether there is more in
   # the direction of travel.
-  defp trim(rows, page_size) do
+  def trim(rows, page_size) do
     if length(rows) > page_size, do: {Enum.take(rows, page_size), true}, else: {rows, false}
   end
 
   # Paging forward: a next page exists iff we over-fetched; a previous page
   # exists iff we arrived via a cursor. Paging backward is the mirror image.
-  defp next_cursor([], _columns, _direction, _has_more), do: nil
-  defp next_cursor(rows, columns, :forward, true), do: boundary(List.last(rows), columns)
-  defp next_cursor(_rows, _columns, :forward, false), do: nil
-  defp next_cursor(rows, columns, :backward, _has_more), do: boundary(List.last(rows), columns)
+  def next_cursor([], _columns, _direction, _has_more), do: nil
+  def next_cursor(rows, columns, :forward, true), do: boundary(List.last(rows), columns)
+  def next_cursor(_rows, _columns, :forward, false), do: nil
+  def next_cursor(rows, columns, :backward, _has_more), do: boundary(List.last(rows), columns)
 
-  defp prev_cursor([], _columns, _direction, _cursor, _has_more), do: nil
-  defp prev_cursor(_rows, _columns, :forward, nil, _has_more), do: nil
-  defp prev_cursor(rows, columns, :forward, _cursor, _has_more), do: boundary(hd(rows), columns)
-  defp prev_cursor(rows, columns, :backward, _cursor, true), do: boundary(hd(rows), columns)
-  defp prev_cursor(_rows, _columns, :backward, _cursor, false), do: nil
+  def prev_cursor([], _columns, _direction, _cursor, _has_more), do: nil
+  def prev_cursor(_rows, _columns, :forward, nil, _has_more), do: nil
+  def prev_cursor(rows, columns, :forward, _cursor, _has_more), do: boundary(hd(rows), columns)
+  def prev_cursor(rows, columns, :backward, _cursor, true), do: boundary(hd(rows), columns)
+  def prev_cursor(_rows, _columns, :backward, _cursor, false), do: nil
 
   # A token is just a position; the caller chooses `{:after, token}` or
   # `{:before, token}` when using it.
@@ -248,16 +250,16 @@ defmodule Loaf.Runner do
         spec(columns)
       )
 
-  defp spec(columns), do: Enum.map(columns, fn {_source, name, dir} -> {name, dir} end)
+  def spec(columns), do: Enum.map(columns, fn {_source, name, dir} -> {name, dir} end)
 
-  defp validate_page_size(n) when is_integer(n) and n > 0, do: :ok
-  defp validate_page_size(n), do: {:error, {:invalid_page_size, n}}
+  def validate_page_size(n) when is_integer(n) and n > 0, do: :ok
+  def validate_page_size(n), do: {:error, {:invalid_page_size, n}}
 
-  defp validate_count(count) when count in [:exact, :none], do: :ok
-  defp validate_count(count), do: {:error, {:invalid_count, count}}
+  def validate_count(count) when count in [:exact, :none], do: :ok
+  def validate_count(count), do: {:error, {:invalid_count, count}}
 
   # Returns `[{source, name}]` in the requested order.
-  defp select_attributes(attributes, names) do
+  def select_attributes(attributes, names) do
     Enum.reduce_while(names, {:ok, []}, fn name, {:ok, acc} ->
       case attributes do
         %{^name => {source, %{selectable: true}}} -> {:cont, {:ok, [{source, name} | acc]}}
@@ -273,7 +275,7 @@ defmodule Loaf.Runner do
 
   # The filters that apply to this request, as `{name, module, opts, value}` in
   # the Table's order. A filter is inactive when its value is nil or absent.
-  defp active_filters(filters, values) when is_map(values) do
+  def active_filters(filters, values) when is_map(values) do
     known = Map.new(filters, fn {name, _module, _opts} -> {name, true} end)
 
     case Enum.find(Map.keys(values), &(not Map.has_key?(known, &1))) do
@@ -282,7 +284,7 @@ defmodule Loaf.Runner do
     end
   end
 
-  defp active_filters(_filters, other), do: {:error, {:invalid_filters, other}}
+  def active_filters(_filters, other), do: {:error, {:invalid_filters, other}}
 
   defp validate_filter_values(filters, values) do
     filters
@@ -305,7 +307,7 @@ defmodule Loaf.Runner do
   end
 
   # Returns `[{source, name, :asc | :desc}]`.
-  defp validate_sort(attributes, sort) when is_list(sort) do
+  def validate_sort(attributes, sort) when is_list(sort) do
     Enum.reduce_while(sort, {:ok, []}, fn
       {name, dir}, {:ok, acc} when dir in [:asc, :desc] ->
         case attributes do
@@ -324,16 +326,16 @@ defmodule Loaf.Runner do
     end
   end
 
-  defp validate_sort(_attributes, other), do: {:error, {:invalid_sort, other}}
+  def validate_sort(_attributes, other), do: {:error, {:invalid_sort, other}}
 
-  defp decode_cursor(nil, _columns), do: {:ok, nil}
+  def decode_cursor(nil, _columns), do: {:ok, nil}
 
-  defp decode_cursor({kind, token}, columns) when kind in [:after, :before] do
+  def decode_cursor({kind, token}, columns) when kind in [:after, :before] do
     case Cursor.decode(token, spec(columns)) do
       {:ok, values} when length(values) == length(columns) -> {:ok, {kind, values}}
       _ -> {:error, :invalid_cursor}
     end
   end
 
-  defp decode_cursor(_other, _columns), do: {:error, :invalid_cursor}
+  def decode_cursor(_other, _columns), do: {:error, :invalid_cursor}
 end

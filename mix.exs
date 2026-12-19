@@ -52,7 +52,7 @@ defmodule Loaf.MixProject do
       source_ref: "v#{@version}",
       extras: ["README.md", "CHANGELOG.md", "GLOSSARY.md", "docs/spec.md", "docs/releasing.md"],
       groups_for_modules: [
-        Core: [Loaf, Loaf.Table, Loaf.Request, Loaf.Page],
+        Core: [Loaf, Loaf.Table, Loaf.Multigrain, Loaf.Request, Loaf.Page],
         "Building blocks": [
           Loaf.Grain,
           Loaf.AttributeProvider,

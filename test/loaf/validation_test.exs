@@ -135,4 +135,125 @@ defmodule Loaf.ValidationTest do
       ~r/String is not an Attribute Provider/
     )
   end
+
+  describe "a Multigrain" do
+    defp compile_multigrain(options) do
+      Code.compile_string("""
+      defmodule Loaf.ValidationTest.M#{System.unique_integer([:positive])} do
+        use Loaf.Multigrain, repo: #{@repo}, #{options}
+      end
+      """)
+    end
+
+    @members "members: [orders: Loaf.Test.OrdersTable, refunds: Loaf.Test.RefundsTable]"
+
+    defp assert_multigrain_error(options, pattern) do
+      error = assert_raise CompileError, fn -> compile_multigrain(options) end
+      assert error.description =~ pattern, "got: #{error.description}"
+    end
+
+    test "a valid one compiles" do
+      assert [{_module, _}] =
+               compile_multigrain(
+                 "#{@members}, attributes: [:status, :placed_on], filters: [:status], sort: [placed_on: :asc]"
+               )
+    end
+
+    test "every option is required" do
+      for missing <- [:members, :attributes, :filters, :sort] do
+        options =
+          [
+            members: @members,
+            attributes: "attributes: [:status]",
+            filters: "filters: []",
+            sort: "sort: [placed_on: :asc]"
+          ]
+          |> Keyword.delete(missing)
+          |> Keyword.values()
+          |> Enum.join(", ")
+
+        assert_multigrain_error(options, ~r/requires #{inspect(missing)}/)
+      end
+    end
+
+    test "every member must have each shared attribute and filter" do
+      assert_multigrain_error(
+        "#{@members}, attributes: [:status, :customer_name], filters: [], sort: [placed_on: :asc]",
+        ~r/member :orders has no attribute :customer_name|member :refunds has no attribute :customer_name/
+      )
+
+      assert_multigrain_error(
+        "#{@members}, attributes: [:placed_on], filters: [:customer], sort: [placed_on: :asc]",
+        ~r/member :refunds has no filter :customer/
+      )
+    end
+
+    test "the default sort must fit the shared attributes, sortable in every member" do
+      assert_multigrain_error(
+        "#{@members}, attributes: [:status], filters: [], sort: [status: :asc]",
+        ~r/sort :status is not sortable in every member/
+      )
+
+      assert_multigrain_error(
+        "#{@members}, attributes: [:placed_on], filters: [], sort: [nope: :asc]",
+        ~r/sort :nope is not one of the shared attributes/
+      )
+
+      assert_multigrain_error(
+        "#{@members}, attributes: [:placed_on], filters: [], sort: []",
+        ~r/:sort is required/
+      )
+
+      assert_multigrain_error(
+        "#{@members}, attributes: [:placed_on], filters: [], sort: [placed_on: :up]",
+        ~r/a sort entry must be/
+      )
+    end
+
+    test "a sort may use the type attribute" do
+      assert [{_, _}] =
+               compile_multigrain(
+                 "#{@members}, attributes: [:placed_on], filters: [], sort: [type: :asc]"
+               )
+    end
+
+    test "a member needs a Table whose grain declares a key type" do
+      assert_multigrain_error(
+        "members: [orders: Loaf.Test.OrdersTable, ordered: Loaf.Test.OrderedOrdersTable], attributes: [:status], filters: [], sort: [type: :asc]",
+        ~r/member :ordered: Loaf.Test.OrderedOrdersGrain must declare a `key_type:`/
+      )
+
+      assert_multigrain_error(
+        "members: [a: Nope], attributes: [], filters: [], sort: [type: :asc]",
+        ~r/member :a: Nope could not be found/
+      )
+
+      assert_multigrain_error(
+        "members: [a: Loaf.Test.OrdersGrain], attributes: [], filters: [], sort: [type: :asc]",
+        ~r/is not a Table/
+      )
+    end
+
+    test "member tags are unique, and shared names may not clash with the type attribute" do
+      assert_multigrain_error(
+        "members: [a: Loaf.Test.OrdersTable, a: Loaf.Test.RefundsTable], attributes: [], filters: [], sort: [type: :asc]",
+        ~r/duplicate member :a/
+      )
+
+      assert_multigrain_error(
+        "#{@members}, attributes: [:status, :status], filters: [], sort: [type: :asc]",
+        ~r/attribute :status is listed twice/
+      )
+
+      assert_multigrain_error(
+        "#{@members}, attributes: [:status], filters: [:status, :status], sort: [type: :asc]",
+        ~r/filter :status is listed twice/
+      )
+
+      assert_multigrain_error(
+        "#{@members}, attributes: [:status], filters: [], sort: [status: :asc], type_attribute: :status",
+        ~r/attribute :status is listed twice or clashes with the type attribute/
+      )
+    end
+  end
 end

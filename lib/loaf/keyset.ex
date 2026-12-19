@@ -2,8 +2,11 @@ defmodule Loaf.Keyset do
   @moduledoc false
   # Ordering and keyset (seek) predicates over a sort made of columns.
   #
-  # A column is `{source, name, dir}` where `source` is `:grain` or an Attribute
-  # Provider module. The last column is always the grain key, ascending, so the
+  # A column is `{source, name, dir}` where `source` is `:grain`, an Attribute
+  # Provider module, `{:binding, name}` for a named binding of any other query
+  # (a Multigrain's outer query), or `{:expr, dynamic}` for a computed value
+  # (a Multigrain branch's type ordinal and key text), in which case `name` only
+  # labels the column. The last column is always the grain key, ascending, so the
   # order is total (ADR 0003). Nulls sort last in both directions.
   #
   # The predicate is an expanded OR/AND chain rather than a row-value comparison
@@ -17,24 +20,27 @@ defmodule Loaf.Keyset do
 
   import Ecto.Query
 
-  @type column :: {:grain | module, atom, :asc | :desc}
+  @type source :: :grain | module | {:binding, atom} | {:expr, Ecto.Query.dynamic_expr()}
+  @type column :: {source, atom, :asc | :desc}
   @type kind :: :after | :before
 
   @doc "Orders forward, or exactly reversed when paging `:backward`."
   def order(query, columns, :forward) do
-    Enum.reduce(columns, query, fn {source, name, dir}, query ->
-      binding = binding_of(source)
-      dir = if dir == :asc, do: :asc_nulls_last, else: :desc_nulls_last
-      order_by(query, [{^dir, field(as(^binding), ^name)}])
-    end)
+    order_by(
+      query,
+      ^Enum.map(columns, fn {source, name, dir} ->
+        {if(dir == :asc, do: :asc_nulls_last, else: :desc_nulls_last), expr(source, name)}
+      end)
+    )
   end
 
   def order(query, columns, :backward) do
-    Enum.reduce(columns, query, fn {source, name, dir}, query ->
-      binding = binding_of(source)
-      dir = if dir == :asc, do: :desc_nulls_first, else: :asc_nulls_first
-      order_by(query, [{^dir, field(as(^binding), ^name)}])
-    end)
+    order_by(
+      query,
+      ^Enum.map(columns, fn {source, name, dir} ->
+        {if(dir == :asc, do: :desc_nulls_first, else: :asc_nulls_first), expr(source, name)}
+      end)
+    )
   end
 
   @doc """
@@ -68,44 +74,53 @@ defmodule Loaf.Keyset do
   defp strictly({_source, _name, _dir}, nil, :after), do: nil
 
   defp strictly({source, name, :asc}, value, :after) do
-    binding = binding_of(source)
-    dynamic([], field(as(^binding), ^name) > ^value or is_nil(field(as(^binding), ^name)))
+    e = expr(source, name)
+    dynamic([], ^e > ^value or is_nil(^e))
   end
 
   defp strictly({source, name, :desc}, value, :after) do
-    binding = binding_of(source)
-    dynamic([], field(as(^binding), ^name) < ^value or is_nil(field(as(^binding), ^name)))
+    e = expr(source, name)
+    dynamic([], ^e < ^value or is_nil(^e))
   end
 
   # Before a null: every non-null value (nulls are last, whichever the direction).
   defp strictly({source, name, _dir}, nil, :before) do
-    binding = binding_of(source)
-    dynamic([], not is_nil(field(as(^binding), ^name)))
+    e = expr(source, name)
+    dynamic([], not is_nil(^e))
   end
 
   defp strictly({source, name, :asc}, value, :before) do
-    binding = binding_of(source)
-    dynamic([], field(as(^binding), ^name) < ^value)
+    e = expr(source, name)
+    dynamic([], ^e < ^value)
   end
 
   defp strictly({source, name, :desc}, value, :before) do
-    binding = binding_of(source)
-    dynamic([], field(as(^binding), ^name) > ^value)
+    e = expr(source, name)
+    dynamic([], ^e > ^value)
   end
 
   defp equal({source, name, _dir}, nil) do
-    binding = binding_of(source)
-    dynamic([], is_nil(field(as(^binding), ^name)))
+    e = expr(source, name)
+    dynamic([], is_nil(^e))
   end
 
   defp equal({source, name, _dir}, value) do
-    binding = binding_of(source)
-    dynamic([], field(as(^binding), ^name) == ^value)
+    e = expr(source, name)
+    dynamic([], ^e == ^value)
   end
 
   defp all([first | rest]), do: Enum.reduce(rest, first, &dynamic(^&2 and ^&1))
   defp any([first | rest]), do: Enum.reduce(rest, first, &dynamic(^&2 or ^&1))
 
-  defp binding_of(:grain), do: :grain
-  defp binding_of(provider), do: provider.binding()
+  defp expr({:expr, dynamic}, _name), do: dynamic
+
+  defp expr({:binding, binding}, name),
+    do: dynamic([], field(as(^binding), ^name))
+
+  defp expr(:grain, name), do: dynamic([], field(as(:grain), ^name))
+
+  defp expr(provider, name) do
+    binding = provider.binding()
+    dynamic([], field(as(^binding), ^name))
+  end
 end
