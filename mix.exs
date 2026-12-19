@@ -42,6 +42,8 @@ defmodule Loaf.MixProject do
       {:ecto, "~> 3.12"},
       {:ecto_sql, "~> 3.12"},
       {:postgrex, ">= 0.0.0", only: [:dev, :test]},
+      # Postgrex decodes EXPLAIN (FORMAT JSON) in the benchmark with it.
+      {:jason, "~> 1.4", only: [:dev, :test]},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false}
     ]
   end
@@ -52,7 +54,7 @@ defmodule Loaf.MixProject do
       source_ref: "v#{@version}",
       extras: ["README.md", "CHANGELOG.md", "GLOSSARY.md", "docs/spec.md", "docs/releasing.md"],
       groups_for_modules: [
-        Core: [Loaf, Loaf.Table, Loaf.Request, Loaf.Page],
+        Core: [Loaf, Loaf.Table, Loaf.Multigrain, Loaf.Request, Loaf.Page],
         "Building blocks": [
           Loaf.Grain,
           Loaf.AttributeProvider,

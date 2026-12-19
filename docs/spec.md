@@ -1,6 +1,6 @@
 # Loaf: specification
 
-Status: implemented (build order steps 1 to 9); see "Differences from the agreed design" at the end. Vocabulary is defined in `GLOSSARY.md`; rationale for hard-to-reverse choices is in `docs/adr/`.
+Status: implemented (build order steps 1 to 9, plus the Multigrain of section 10); see "Differences from the agreed design" at the end. Vocabulary is defined in `GLOSSARY.md`; rationale for hard-to-reverse choices is in `docs/adr/`.
 
 ## 1. Goals
 
@@ -96,6 +96,7 @@ The core consumes this typed struct. `Loaf.Request.from_params/2` builds one fro
 - The keyset predicate is an expanded `OR`/`AND` chain with null-aware comparisons, all values bound as parameters.
 - Cursor: opaque, unsigned base64 token of the boundary row's sort values plus a hash of the sort spec. A token whose hash does not match the current sort returns `{:error, :invalid_cursor}`. Column names never come from the token.
 - Forward (`after`) and backward (`before`) paging both supported; backward queries reverse the order, then restore it.
+- The predicate also carries a redundant range bound on the first sort column so an index on it applies: always when paging backward, and when paging forward over an attribute declared `nullable: false` (default `true`).
 
 ## 7. Page
 
@@ -129,7 +130,31 @@ Rows are plain maps keyed by **Attribute** name and always include the grain key
 
 Unknown attribute, unsortable sort key, unknown filter name, invalid filter value (via `cast/1`) and invalid cursor each return a tagged error tuple naming the offender. Nothing raises for bad caller input.
 
-## 10. Build order
+## 10. Multigrain
+
+A **Multigrain** (`Loaf.Multigrain`) combines several Tables, its **Members**, into one sorted list, for rows of different grains such as a timeline (ADR 0006, 0007).
+
+```elixir
+defmodule MyApp.Timeline do
+  use Loaf.Multigrain,
+    repo: MyApp.Repo,
+    members: [orders: MyApp.OrderTable, refunds: {MyApp.RefundTable, label: "Money back"}],
+    attributes: [:status, :placed_on],
+    filters: [:status, :placed],
+    sort: [placed_on: :desc]
+end
+```
+
+- It takes and returns the same `Loaf.Request` and `Loaf.Page` as a Table, through `run/3`, `facets/4` and `Loaf.Request.from_params/3`.
+- **Shared attributes and filters** are declared by name, and every Member must have each (compile-time check). There is no renaming: alias a column inside the Member. An Attribute is selectable or sortable only if it is in every Member. The request's value for a shared Filter goes to each Member's own filter module, so the module and field behind a name can differ. Casting from params uses the first Member's filter.
+- **Sort** is required and is the default order, restricted to shared sortable Attributes (or the Type Attribute). A request's `sort` replaces it under the same rule.
+- **Ids** are `{tag, key}` with the key in its native type, from the Grain's `key_type:`. Rows carry no other key. Ties on every sort column break by Member order, then the Member's own key order (the union carries one typed key column per distinct `key_type`).
+- **Type Attribute** (default `:type`, `type_attribute:` to rename): an Attribute whose value is the row's tag, sortable by Member order, with a Filter of the same name over a list of tags. Members not listed are not queried. `facets/4` offers only that Filter: every Member in order with its label and its count under the other filters, zero included.
+- **Execution** is a `UNION ALL` of one branch per Member, each applying the keyset predicate and `page_size + 1` limit itself, re-ordered and limited once. The total is the sum of per-Member counts from one `UNION ALL`. One `context` and one `repo` serve every Member.
+- Types of shared Attributes must unite in Postgres; Loaf does not cast.
+- Out of scope: nested Multigrains, facets other than the type, renaming or mapping attributes, per-Member context.
+
+## 11. Build order
 
 1. Toolchain, Mix project, Postgres service in CI, test repo and fixtures.
 2. Grain + Table skeleton: `run/2` with no filters, key-ordered paging.
@@ -141,7 +166,7 @@ Unknown attribute, unsortable sort key, unknown filter name, invalid filter valu
 8. `from_params/2`.
 9. Compile-time validation, docs.
 
-## 11. Differences from the agreed design
+## 12. Differences from the agreed design
 
 Where the implementation made a choice the sections above leave open, or departs from them:
 

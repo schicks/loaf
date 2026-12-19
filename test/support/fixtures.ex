@@ -6,7 +6,7 @@ defmodule Loaf.Test.Fixtures do
   **Attribute Provider** later: it must pre-aggregate to one row per order.
   """
 
-  alias Loaf.Test.{Customer, Order, OrderItem, Repo}
+  alias Loaf.Test.{Customer, Order, OrderItem, Refund, Repo}
 
   def customer!(attrs \\ %{}) do
     n = System.unique_integer([:positive])
@@ -18,6 +18,12 @@ defmodule Loaf.Test.Fixtures do
 
   def order!(%Customer{id: customer_id}, attrs \\ %{}) do
     %Order{customer_id: customer_id, status: "open", placed_on: ~D[2026-01-15]}
+    |> struct!(attrs)
+    |> Repo.insert!()
+  end
+
+  def refund!(%Customer{id: customer_id}, attrs \\ %{}) do
+    %Refund{customer_id: customer_id, status: "paid", placed_on: ~D[2026-01-15], total_cents: 500}
     |> struct!(attrs)
     |> Repo.insert!()
   end

@@ -10,6 +10,25 @@ publish otherwise. See [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+
+- `Loaf.Multigrain`: combines several Tables over a shared set of attributes and filters into one
+  sorted, paged list (a timeline of orders and refunds, say). Rows have ids like `{:orders, 42}`,
+  a built-in type attribute with a filter and facet, and run as a `UNION ALL` of independent
+  Member queries.
+- `Loaf.Grain` accepts `key_type:`, required of Grains used by a Multigrain.
+- A benchmark (`mise run bench`) over a million orders and a Multigrain, with saved results, and
+  `docs/db-best-practices.md` on indexing for it.
+- `nullable: false` on an attribute, which lets keyset paging forward use an index on it.
+
+### Changed
+
+- Keyset paging compares the grain key, and attributes declared `nullable: false`, as plain ranges
+  instead of `col > v OR col IS NULL`, which an index cannot answer as a range.
+- Keyset paging adds a redundant range bound on the first sort column, so a deep page can use an
+  index on it instead of scanning from the start: always when paging backward, and when paging
+  forward over an attribute declared `nullable: false`.
+
 ## [0.1.0] - 2026-12-17
 
 Initial release.

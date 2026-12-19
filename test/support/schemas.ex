@@ -35,3 +35,17 @@ defmodule Loaf.Test.OrderItem do
     timestamps(type: :utc_datetime)
   end
 end
+
+defmodule Loaf.Test.Refund do
+  @moduledoc false
+  use Ecto.Schema
+
+  @primary_key {:id, :binary_id, autogenerate: true}
+  schema "refunds" do
+    belongs_to :customer, Loaf.Test.Customer
+    field :status, :string
+    field :placed_on, :date
+    field :total_cents, :integer
+    timestamps(type: :utc_datetime)
+  end
+end

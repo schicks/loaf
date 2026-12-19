@@ -31,3 +31,8 @@ run = "scripts/postgres.sh stop"
 description = "Run the test suite against local Postgres"
 depends = ["db:start"]
 run = "mix test"
+
+[tasks.bench]
+description = "Run the performance benchmark (see bench/README.md)"
+depends = ["db:start"]
+run = "mix run bench/benchmark.exs"
