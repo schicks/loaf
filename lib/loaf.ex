@@ -7,7 +7,7 @@ defmodule Loaf do
   into a queryable API. Describe what you want with a `Loaf.Request` and
   run it to get a `Loaf.Page`.
 
-  See `GLOSSARY.md`, `docs/spec.md` and `docs/adr/` in the repository for the
+  See the [glossary](GLOSSARY.md), the [spec](docs/spec.md) and the [decision records](docs/adr/0001-postgres-only.md) for the
   vocabulary, design and rationale.
   """
 end

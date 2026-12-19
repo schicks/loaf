@@ -58,7 +58,7 @@ defmodule Loaf.Multigrain do
   and each row gets its own Member's. They can be neither sorted nor filtered by.
   They are not part of the union, so they cost nothing when not selected, and when
   they are, they are read in one extra query per Member on the page, for just the
-  rows on it (ADR 0008).
+  rows on it ([ADR 0008](docs/adr/0008-multigrain-detail-attributes-are-read-after-the-union.md)).
 
   A Member attribute named like the Type Attribute, and a shared Attribute or the
   Type Attribute named `:details`, are compile errors.
@@ -68,7 +68,7 @@ defmodule Loaf.Multigrain do
   Rows carry no key of their own. Their `id` is `{tag, key}`, with the key in its
   native type, so ids are unique across the whole list. Ties on every sort attribute
   break by Member order and then by that Member's own key order, which keeps the order
-  total (ADR 0006).
+  total ([ADR 0006](docs/adr/0006-multigrain-is-a-union-of-independent-branches.md)).
 
   ## The Type Attribute
 

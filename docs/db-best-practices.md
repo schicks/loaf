@@ -1,6 +1,6 @@
 # Database best practices
 
-How to get good performance out of Loaf, from measurements against a million-order dataset joined across eight Attribute Providers (see [`bench/`](../bench/README.md)). Numbers below are medians on a 4-CPU machine with default Postgres settings; treat them as ratios, not promises.
+How to get good performance out of Loaf, from measurements against a million-order dataset joined across eight Attribute Providers (see [`bench/`](https://github.com/schicks/loaf/blob/main/bench/README.md)). Numbers below are medians on a 4-CPU machine with default Postgres settings; treat them as ratios, not promises.
 
 The library cannot tune your database, so this document is mostly about what to put in it. The short version:
 
@@ -119,7 +119,7 @@ Postgres can only probe a provider one grain row at a time if the provider is jo
 
 ## Multigrains
 
-A Multigrain (`Loaf.Multigrain`) runs one query per Member and unions them, so its cost is each Member's cost, added up (ADR 0006). The benchmark's Multigrain unites 1M orders and 500k refunds (a UUID key), each with an index on `(placed_on DESC NULLS LAST, id)` and `placed_on` declared `nullable: false`:
+A Multigrain (`Loaf.Multigrain`) runs one query per Member and unions them, so its cost is each Member's cost, added up ([ADR 0006](adr/0006-multigrain-is-a-union-of-independent-branches.md)). The benchmark's Multigrain unites 1M orders and 500k refunds (a UUID key), each with an index on `(placed_on DESC NULLS LAST, id)` and `placed_on` declared `nullable: false`:
 
 | Request | first page | tenth page | rows read (first) |
 | --- | ---: | ---: | ---: |
@@ -130,7 +130,7 @@ A Multigrain (`Loaf.Multigrain`) runs one query per Member and unions them, so i
 
 - **Give every Member an index on the first sort attribute and the key.** Without it each branch scans its whole table for every page, for every Member (primary keys only: 89 ms for the default page, 91 ms for the `status` sort). With it a page reads a few hundred rows however deep.
 - **The type filter prunes.** A Member the type filter leaves out is not queried, so asking for one Member costs about what that Member's Table costs.
-- **Ties follow each Member's own key order**, so an index on `(sort attribute, key)` serves any sort, including one by a column with few distinct values: the `status` sort above reads about 100 rows. An earlier version broke ties on the key's text form, which no index can serve, and the same sort read 312k rows and took 58 ms (ADR 0006).
+- **Ties follow each Member's own key order**, so an index on `(sort attribute, key)` serves any sort, including one by a column with few distinct values: the `status` sort above reads about 100 rows. An earlier version broke ties on the key's text form, which no index can serve, and the same sort read 312k rows and took 58 ms ([ADR 0006](adr/0006-multigrain-is-a-union-of-independent-branches.md)).
 - Counts and the type facet are one `count(*)` per Member in a single `UNION ALL`: 50 to 56 ms at 1.5M rows, the Members' counts added up. `count: :none` skips them.
 
 ## Counts and facets
@@ -164,4 +164,4 @@ mise run bench                            # tuned: provider, filter and sort ind
 BENCH_INDEXES=none mise run bench         # primary keys only
 ```
 
-Saved reports from the runs quoted here are in [`bench/results/`](../bench/results): `1m-baseline-pk-only.md` and `1m-indexed.md`.
+Saved reports from the runs quoted here are in [`bench/results/`](https://github.com/schicks/loaf/tree/main/bench/results): `1m-baseline-pk-only.md` and `1m-indexed.md`.

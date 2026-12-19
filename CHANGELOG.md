@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 Put unreleased work under `## [Unreleased]` while developing. Before cutting a release, move it
 into a `## [x.y.z] - YYYY-MM-DD` entry and leave Unreleased empty: the release workflow refuses to
-publish otherwise. See [docs/releasing.md](docs/releasing.md).
+publish otherwise. See [docs/releasing.md](https://github.com/schicks/loaf/blob/main/docs/releasing.md).
 
 ## [Unreleased]
 
@@ -19,7 +19,7 @@ publish otherwise. See [docs/releasing.md](docs/releasing.md).
 - Detail Attributes in `Loaf.Multigrain`: any selectable attribute a Member has that is not
   shared (a refund's approver, say) can be selected by name and comes back under the row's
   `:details`, only on rows of Members that have it. They are read in one extra query per Member on
-  the page, so they cost nothing unless selected (ADR 0008).
+  the page, so they cost nothing unless selected ([ADR 0008](docs/adr/0008-multigrain-detail-attributes-are-read-after-the-union.md)).
 - `Loaf.Grain` accepts `key_type:`, required of Grains used by a Multigrain.
 - A benchmark (`mise run bench`) over a million orders and a Multigrain, with saved results, and
   `docs/db-best-practices.md` on indexing for it.

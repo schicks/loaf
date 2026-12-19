@@ -50,7 +50,7 @@ defmodule Loaf.Filter do
 
   `query` is the Request's rows minus this filter's own value, with the grain's
   scoping and every other active filter applied, plus this filter's providers
-  (ADR 0005). `facet_opts` is `request.facet_opts[name]` (a map; `:limit` is
+  ([ADR 0005](docs/adr/0005-facets-exclude-own-filter.md)). `facet_opts` is `request.facet_opts[name]` (a map; `:limit` is
   taken by the library, `:search` and anything else is yours). The library
   applies the limit, so do not. See `Loaf.Facets.group_count/3`.
   """

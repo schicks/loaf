@@ -3,7 +3,7 @@ defmodule Loaf.Facets do
   Helpers for writing a Filter's `facets/4`.
 
   A Filter's Facets are the choices it offers for its value, each with a label and
-  a count of matching rows under the rest of the Request (ADR 0005). The Table
+  a count of matching rows under the rest of the Request ([ADR 0005](docs/adr/0005-facets-exclude-own-filter.md)). The Table
   hands `facets/4` a base query that already has the grain's scoping and every
   *other* active filter applied and nothing else (no select, sort or paging).
   `facets/4` returns a query selecting `%{value:, label:, count:}`; the Table
