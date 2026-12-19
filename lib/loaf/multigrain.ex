@@ -43,9 +43,9 @@ defmodule Loaf.Multigrain do
   ## Ids
 
   Rows carry no key of their own. Their `id` is `{tag, key}`, with the key in its
-  native type, so ids are unique across the whole list. Ties on every sort
-  attribute break by Member order and then by the key's *text* form (so key `10`
-  comes before `2`), which keeps the order total (ADR 0006).
+  native type, so ids are unique across the whole list. Ties on every sort attribute
+  break by Member order and then by that Member's own key order, which keeps the order
+  total (ADR 0006).
 
   ## The Type Attribute
 
@@ -71,11 +71,6 @@ defmodule Loaf.Multigrain do
   without one it scans its whole table per page, for every Member. Declare a sort
   attribute that is never null with `nullable: false` (see `Loaf.Attribute`) so
   that paging forward can use the index for the keyset predicate too.
-
-  Rows that tie on every sort attribute are ordered by the key's text form, which an
-  index on the key cannot serve, so sorting by an attribute with few distinct values
-  (a status) makes each branch sort a whole group of ties per page. Sorting by a date
-  or another attribute with small tie groups does not. See `docs/db-best-practices.md`.
 
   The shared Attributes of different Members must have types Postgres can unite
   (`date` with `date`; not `text` with `integer`). Loaf does not cast them: a mismatch

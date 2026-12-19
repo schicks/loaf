@@ -6,15 +6,19 @@ defmodule Loaf.Multigrain.Runner do
   # subquery, joined by UNION ALL, then ordered and limited again (ADR 0006).
   #
   # Every branch selects the same map: the shared attributes it was asked for, and
-  # two extra values that make the order total and the id:
+  # extra values that make the order total and give the id:
   #
   #   :__ordinal  the Member's position in `members:` (an integer)
-  #   :__key      the Grain key as text, since keys of different Members cannot share
-  #               a column type
+  #   :__key_N    the Grain key, one column per distinct `key_type` among the Members
+  #               (keys of different types cannot share a column). A branch fills its
+  #               own type's column with the native key and the others with a typed NULL.
+  #
+  # Ties break by ordinal and then the key columns, so within a Member they follow the
+  # key's own order and an index on (sort attribute, key) can serve them.
   #
   # Sort columns are `{source, name, dir}` like a Table's; `source` is `:common`
   # (a shared attribute), `:ordinal` or `:key`. Each branch turns them into real
-  # sources for its own Member.
+  # sources for its own Member, and only its own key column.
 
   import Ecto.Query
 
@@ -33,7 +37,8 @@ defmodule Loaf.Multigrain.Runner do
          {:ok, selected} <- Runner.select_attributes(attributes, request.select),
          {:ok, active} <- Runner.active_filters(multigrain.filters(), request.filters),
          {:ok, sort} <- Runner.validate_sort(attributes, sort),
-         columns = columns(sort, type),
+         groups = key_groups(members),
+         columns = columns(sort, type, groups),
          {:ok, cursor} <- Runner.decode_cursor(request.cursor, columns),
          {:ok, member_filters} <- member_filters(members, active, type) do
       selected = for {:common, name} <- selected, do: name
@@ -46,10 +51,11 @@ defmodule Loaf.Multigrain.Runner do
         type: type,
         context: context,
         member_filters: member_filters,
-        non_null: non_null(columns, attributes)
+        non_null: non_null(columns, attributes),
+        groups: groups
       }
 
-      fetch(repo, live, members, plan, request, cursor)
+      fetch(repo, live, members, Map.put(plan, :adapter, repo.__adapter__()), request, cursor)
     end
   end
 
@@ -136,18 +142,24 @@ defmodule Loaf.Multigrain.Runner do
     end)
   end
 
-  # The positions of columns that are never null: the ordinal and key text, and a
-  # shared attribute that no Member can leave null.
+  # The positions of columns that are never null: the ordinal and the key columns (in
+  # a branch, its own), and a shared attribute that no Member can leave null.
   defp non_null(columns, attributes) do
     for {{kind, name, _dir}, index} <- Enum.with_index(columns),
         kind != :common or match?({:common, %{nullable: false}}, Map.fetch!(attributes, name)),
         do: index
   end
 
+  # The distinct `key_type`s of the Members, in order. Each gets a key column.
+  defp key_groups(members),
+    do: members |> Enum.map(fn {_tag, table, _} -> table.grain().key_type() end) |> Enum.uniq()
+
+  defp key_column(group), do: :"__key_#{group}"
+
   # `sort` is `[{:common, name, dir}]`. Sorting by the type attribute sorts by the
-  # ordinal. The ordinal and key text then follow unless already in the sort, so the
-  # order is total (ADR 0003, 0006).
-  defp columns(sort, type) do
+  # ordinal. The ordinal and key columns then follow unless already in the sort, so
+  # the order is total (ADR 0003, 0006).
+  defp columns(sort, type, groups) do
     sorted =
       Enum.map(sort, fn
         {:common, ^type, dir} -> {:ordinal, :__ordinal, dir}
@@ -159,7 +171,9 @@ defmodule Loaf.Multigrain.Runner do
         do: [],
         else: [{:ordinal, :__ordinal, :asc}]
 
-    sorted ++ ordinal ++ [{:key, :__key, :asc}]
+    keys = for index <- 0..(length(groups) - 1)//1, do: {:key, key_column(index), :asc}
+
+    sorted ++ ordinal ++ keys
   end
 
   # The shared attributes every branch must select: what was asked for and what
@@ -184,6 +198,7 @@ defmodule Loaf.Multigrain.Runner do
           |> union()
           |> order_and_limit(plan.columns, direction, limit)
           |> repo.all()
+          |> Enum.map(&load_key(&1, members, plan))
       end
 
     {rows, has_more} = Runner.trim(rows, request.page_size)
@@ -207,23 +222,36 @@ defmodule Loaf.Multigrain.Runner do
   defp branch({{tag, table, _opts}, position}, plan, cursor, direction, limit) do
     grain = table.grain()
     key = grain.key()
+    key_type = grain.key_type()
     resolved = Attributes.resolve(grain, table.providers())
     sources = Map.new(plan.names, fn name -> {name, elem(Map.fetch!(resolved, name), 0)} end)
 
     ordinal = dynamic([], fragment("?::integer", ^position))
-    key_text = dynamic([], fragment("?::text", field(as(:grain), ^key)))
+    own = Enum.find_index(plan.groups, &(&1 == key_type))
+    own_key = dynamic([], field(as(:grain), ^key))
+
+    # The columns shared by every branch (everything but the key columns), then this
+    # Member's own key column, bound as its type.
+    fixed = Enum.take(plan.columns, length(plan.columns) - length(plan.groups))
 
     columns =
-      Enum.map(plan.columns, fn
+      Enum.map(fixed, fn
         {:common, name, dir} -> {Map.fetch!(sources, name), name, dir}
         {:ordinal, name, dir} -> {{:expr, ordinal}, name, dir}
-        {:key, name, dir} -> {{:expr, key_text}, name, dir}
-      end)
+      end) ++ [{{:expr, own_key, key_type}, key_column(own), :asc}]
+
+    non_null = Enum.filter(plan.non_null, &(&1 < length(fixed))) ++ [length(fixed)]
 
     select =
       sources
       |> Map.new(fn {name, source} -> {name, field_of(source, name)} end)
-      |> Map.merge(%{__ordinal: ordinal, __key: key_text})
+      |> Map.put(:__ordinal, ordinal)
+      |> Map.merge(
+        Map.new(Enum.with_index(plan.groups), fn
+          {_type, ^own} -> {key_column(own), own_key}
+          {type, index} -> {key_column(index), dynamic([], type(^nil, ^type))}
+        end)
+      )
 
     seek = fn query ->
       case cursor do
@@ -231,7 +259,11 @@ defmodule Loaf.Multigrain.Runner do
           query
 
         {kind, values} ->
-          Keyset.seek(query, columns, values, kind, non_null: plan.non_null)
+          # The boundary's value for this Member's key column, or nil when the
+          # boundary row belongs to a Member with another key type (then it is only
+          # compared where the ordinals differ, so it never matters).
+          values = Enum.take(values, length(fixed)) ++ [Enum.at(values, length(fixed) + own)]
+          Keyset.seek(query, columns, values, kind, non_null: non_null)
       end
     end
 
@@ -272,13 +304,34 @@ defmodule Loaf.Multigrain.Runner do
     |> limit(^limit)
   end
 
-  # `%{id: {tag, key}, ...selected}`. The key comes back as text and is cast to the
-  # Grain's `key_type`.
+  # The Member's own key column, from the database's representation to the native
+  # value (a uuid arrives as 16 bytes from a source Ecto has no types for, and as a
+  # string from one it has). The other key columns are nil.
+  defp load_key(row, members, plan) do
+    {_tag, table, _} = Enum.at(members, row.__ordinal)
+    key_type = table.grain().key_type()
+    column = key_column(Enum.find_index(plan.groups, &(&1 == key_type)))
+
+    Map.put(row, column, load(plan.adapter, key_type, Map.fetch!(row, column)))
+  end
+
+  # Ecto has already loaded the value when the source is a schema, and not otherwise;
+  # loading a loaded value raises or fails, and then it is left as it is.
+  defp load(adapter, type, value) do
+    case Ecto.Type.adapter_load(adapter, type, value) do
+      {:ok, loaded} -> loaded
+      _ -> value
+    end
+  rescue
+    ArgumentError -> value
+  end
+
+  # `%{id: {tag, key}, ...selected}`.
   defp output(row, members, plan) do
     {tag, table, _} = Enum.at(members, row.__ordinal)
-    {:ok, key} = Ecto.Type.cast(table.grain().key_type(), row.__key)
+    column = key_column(Enum.find_index(plan.groups, &(&1 == table.grain().key_type())))
 
-    Enum.reduce(plan.selected, %{id: {tag, key}}, fn
+    Enum.reduce(plan.selected, %{id: {tag, Map.fetch!(row, column)}}, fn
       name, acc when name == plan.type -> Map.put(acc, name, tag)
       name, acc -> Map.put(acc, name, Map.fetch!(row, name))
     end)

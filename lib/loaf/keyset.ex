@@ -4,9 +4,9 @@ defmodule Loaf.Keyset do
   #
   # A column is `{source, name, dir}` where `source` is `:grain`, an Attribute
   # Provider module, `{:binding, name}` for a named binding of any other query
-  # (a Multigrain's outer query), or `{:expr, dynamic}` for a computed value
-  # (a Multigrain branch's type ordinal and key text), in which case `name` only
-  # labels the column. The last column is always the grain key, ascending, so the
+  # (a Multigrain's outer query), or `{:expr, dynamic}` / `{:expr, dynamic, type}`
+  # for a computed value (a Multigrain branch's type ordinal and key), in which case
+  # `name` only labels the column and boundary values are bound as `type`. The last column is always the grain key, ascending, so the
   # order is total (ADR 0003). Nulls sort last in both directions.
   #
   # The predicate is an expanded OR/AND chain rather than a row-value comparison
@@ -32,7 +32,12 @@ defmodule Loaf.Keyset do
 
   import Ecto.Query
 
-  @type source :: :grain | module | {:binding, atom} | {:expr, Ecto.Query.dynamic_expr()}
+  @type source ::
+          :grain
+          | module
+          | {:binding, atom}
+          | {:expr, Ecto.Query.dynamic_expr()}
+          | {:expr, Ecto.Query.dynamic_expr(), Ecto.Type.t()}
   @type column :: {source, atom, :asc | :desc}
   @type kind :: :after | :before
 
@@ -105,8 +110,8 @@ defmodule Loaf.Keyset do
     # After a value in an ascending column, or before one in a descending column,
     # the bound is `>=`; otherwise `<=`.
     if kind == :after == (dir == :asc),
-      do: where(query, ^dynamic([], ^e >= ^value)),
-      else: where(query, ^dynamic([], ^e <= ^value))
+      do: where(query, ^dynamic([], ^e >= ^val(source, value))),
+      else: where(query, ^dynamic([], ^e <= ^val(source, value)))
   end
 
   # `column` is strictly after/before `value`. nil when nothing can be.
@@ -114,22 +119,22 @@ defmodule Loaf.Keyset do
 
   defp strictly({source, name, :asc}, value, :after, true) do
     e = expr(source, name)
-    dynamic([], ^e > ^value)
+    dynamic([], ^e > ^val(source, value))
   end
 
   defp strictly({source, name, :desc}, value, :after, true) do
     e = expr(source, name)
-    dynamic([], ^e < ^value)
+    dynamic([], ^e < ^val(source, value))
   end
 
   defp strictly({source, name, :asc}, value, :after, false) do
     e = expr(source, name)
-    dynamic([], ^e > ^value or is_nil(^e))
+    dynamic([], ^e > ^val(source, value) or is_nil(^e))
   end
 
   defp strictly({source, name, :desc}, value, :after, false) do
     e = expr(source, name)
-    dynamic([], ^e < ^value or is_nil(^e))
+    dynamic([], ^e < ^val(source, value) or is_nil(^e))
   end
 
   # Before a null: every non-null value (nulls are last, whichever the direction).
@@ -140,12 +145,12 @@ defmodule Loaf.Keyset do
 
   defp strictly({source, name, :asc}, value, :before, _non_null) do
     e = expr(source, name)
-    dynamic([], ^e < ^value)
+    dynamic([], ^e < ^val(source, value))
   end
 
   defp strictly({source, name, :desc}, value, :before, _non_null) do
     e = expr(source, name)
-    dynamic([], ^e > ^value)
+    dynamic([], ^e > ^val(source, value))
   end
 
   defp equal({source, name, _dir}, nil) do
@@ -155,13 +160,14 @@ defmodule Loaf.Keyset do
 
   defp equal({source, name, _dir}, value) do
     e = expr(source, name)
-    dynamic([], ^e == ^value)
+    dynamic([], ^e == ^val(source, value))
   end
 
   defp all([first | rest]), do: Enum.reduce(rest, first, &dynamic(^&2 and ^&1))
   defp any([first | rest]), do: Enum.reduce(rest, first, &dynamic(^&2 or ^&1))
 
   defp expr({:expr, dynamic}, _name), do: dynamic
+  defp expr({:expr, dynamic, _type}, _name), do: dynamic
 
   defp expr({:binding, binding}, name),
     do: dynamic([], field(as(^binding), ^name))
@@ -172,4 +178,9 @@ defmodule Loaf.Keyset do
     binding = provider.binding()
     dynamic([], field(as(^binding), ^name))
   end
+
+  # A boundary value bound as the column's type when it has one (a uuid key on a
+  # source Ecto knows no types for).
+  defp val({:expr, _dynamic, type}, value), do: dynamic([], type(^value, ^type))
+  defp val(_source, value), do: dynamic([], ^value)
 end

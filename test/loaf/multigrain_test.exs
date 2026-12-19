@@ -82,7 +82,7 @@ defmodule Loaf.MultigrainTest do
              ]
     end
 
-    test "a request's sort replaces the default, with ties broken by member order then key text",
+    test "a request's sort replaces the default, with ties broken by member order then key",
          c do
       assert {:ok, page} = Timeline.run(request(sort: [total_cents: :asc]))
 
@@ -103,18 +103,26 @@ defmodule Loaf.MultigrainTest do
       assert Enum.map(page.rows, & &1.type) == [:orders, :orders, :refunds, :refunds]
     end
 
-    test "a tie on every sort column falls back to the key's text order" do
+    test "a tie on every sort column falls back to the key's own order, not its text" do
       customer = customer!()
       same = %{placed_on: ~D[2030-01-01]}
-      # Fresh keys in a high range, so 'text order' differs from numeric order.
-      a = order!(customer, same)
-      b = order!(customer, same)
+      # Text order would put 100000000 and 10000001 before 9000002.
+      for id <- [9_000_010, 100_000_000, 9_000_002, 10_000_001],
+          do: order!(customer, Map.put(same, :id, id))
 
       assert {:ok, page} =
                Timeline.run(request(sort: [placed_on: :asc]), %{customer_id: customer.id})
 
-      keys = for {:orders, key} <- ids(page), do: key
-      assert keys == Enum.sort_by([a.id, b.id], &Integer.to_string/1)
+      assert for({:orders, key} <- ids(page), do: key) == [
+               9_000_002,
+               9_000_010,
+               10_000_001,
+               100_000_000
+             ]
+
+      # And paging through them by cursor keeps that order.
+      assert [9_000_002, 9_000_010, 10_000_001, 100_000_000] ==
+               walk_keys(request(sort: [placed_on: :asc], page_size: 1), customer.id)
     end
 
     test "context scopes every member, and the total", c do
@@ -192,6 +200,16 @@ defmodule Loaf.MultigrainTest do
     end
   end
 
+  defp walk_keys(request, customer_id, acc \\ []) do
+    {:ok, page} = Timeline.run(request, %{customer_id: customer_id})
+    acc = acc ++ for({:orders, key} <- ids(page), do: key)
+
+    case page.next_cursor do
+      nil -> acc
+      token -> walk_keys(%{request | cursor: {:after, token}}, customer_id, acc)
+    end
+  end
+
   describe "paging" do
     # Eight orders and eight refunds over four dates, so that ties are everywhere.
     setup %{customer: customer} do
@@ -243,7 +261,7 @@ defmodule Loaf.MultigrainTest do
       assert is_binary(token)
     end
 
-    test "branches seek the ordinal, key text and non-nullable attributes as plain ranges" do
+    test "branches order and seek on the native key, as plain ranges, never on its text" do
       {:ok, page} = Timeline.run(request(page_size: 2))
 
       {{:ok, _}, sqls} =
@@ -253,6 +271,7 @@ defmodule Loaf.MultigrainTest do
 
       assert [sql] = sqls
       refute sql =~ ~r/IS NULL/i
+      refute sql =~ "::text"
     end
 
     test "a cursor is rejected when the sort changes" do
