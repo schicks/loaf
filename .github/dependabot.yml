@@ -1,0 +1,10 @@
+version: 2
+updates:
+  # GitHub Actions are pinned and bumped with ratchet (`ratchet update`), whose
+  # `# ratchet:` comments Dependabot does not read, so they are not listed here.
+  - package-ecosystem: mix
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

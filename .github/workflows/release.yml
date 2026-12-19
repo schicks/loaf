@@ -15,10 +15,12 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Holds HEX_API_KEY and needs a reviewer to approve; see docs/releasing.md.
+    environment: hex-publish
 
     services:
       postgres:
-        image: postgres:16
+        image: index.docker.io/library/postgres@sha256:46c592b0bb6e4fe0b4278f2263ce1fe1e82354d143ffb55469e17a07a0fe0a2f # ratchet:postgres:16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -37,20 +39,23 @@ jobs:
       RELEASE_TAG: ${{ github.event.release.tag_name }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # ratchet:actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Tag is on main
         run: |
-          git fetch origin main
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo "::error::Tag $RELEASE_TAG ($(git rev-parse --short HEAD)) is not on main. Release from a commit that has been merged to main."
             exit 1
           fi
 
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # ratchet:jdx/mise-action@v2
+        with:
+          # This job holds the Hex publish key: never restore a cache into it.
+          cache: false
 
       - name: Install Hex and Rebar
         run: |
