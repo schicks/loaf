@@ -54,4 +54,6 @@ Actions and the Postgres service image in `.github/workflows/` are pinned to com
 
 To bump them, install [ratchet](https://github.com/sethvargo/ratchet) (`go install github.com/sethvargo/ratchet@v0.12.0`), set `GITHUB_TOKEN`, and run `ratchet update .github/workflows/*.yml` (same tag, new commit) or `ratchet upgrade ...` (newest release). Review the diff before merging. New actions: write `uses: owner/repo@v1`, then run `ratchet pin`.
 
+`.github/workflows/workflow-security.yml` runs [zizmor](https://docs.zizmor.sh) on every PR and weekly (advisories appear after the fact), and weekly checks that the pins are current (`ratchet update` leaves no diff). Findings fail the job. To run it locally: `pip install zizmor && GH_TOKEN=$(gh auth token) zizmor .github`.
+
 Dependabot covers the Mix dependencies only; it does not read ratchet's comments. The mise toolchain in `mise.toml` is pinned to exact versions with `mise.lock`; bump by hand and run `mise lock`.

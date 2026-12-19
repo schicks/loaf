@@ -1,0 +1,45 @@
+name: Workflow security
+
+# Audits the workflows themselves: zizmor for injection, permission and
+# known-vulnerable-action problems, and a weekly check that the pins have not
+# fallen behind. The schedule matters: advisories are published after the fact.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # ratchet:actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Findings fail the job and show as annotations. Online audits (known
+      # vulnerable actions, impostor commits) use the run's built-in token.
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # ratchet:zizmorcore/zizmor-action@v0.9.2
+        with:
+          version: 1.33.1
+          advanced-security: false
+          annotations: true
+
+  pins-current:
+    # Weekly only: a failure means a pinned tag has moved on; run
+    # `ratchet update` locally (docs/releasing.md) and review the diff.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # ratchet:actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: go install github.com/sethvargo/ratchet@v0.12.0
+      - run: ratchet update .github/workflows/*.yml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: git diff --exit-code
