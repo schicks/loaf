@@ -38,8 +38,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # ratchet:actions/checkout@v4
         with:
           persist-credentials: false
-      - run: go install github.com/sethvargo/ratchet@v0.12.0
-      - run: ratchet update .github/workflows/*.yml
+      - run: |
+          go install github.com/sethvargo/ratchet@v0.12.0
+          "$(go env GOPATH)/bin/ratchet" update .github/workflows/*.yml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: git diff --exit-code
