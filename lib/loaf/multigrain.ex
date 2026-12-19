@@ -72,6 +72,11 @@ defmodule Loaf.Multigrain do
   attribute that is never null with `nullable: false` (see `Loaf.Attribute`) so
   that paging forward can use the index for the keyset predicate too.
 
+  Rows that tie on every sort attribute are ordered by the key's text form, which an
+  index on the key cannot serve, so sorting by an attribute with few distinct values
+  (a status) makes each branch sort a whole group of ties per page. Sorting by a date
+  or another attribute with small tie groups does not. See `docs/db-best-practices.md`.
+
   The shared Attributes of different Members must have types Postgres can unite
   (`date` with `date`; not `text` with `integer`). Loaf does not cast them: a mismatch
   is a wiring mistake and raises from the database.

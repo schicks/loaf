@@ -36,7 +36,7 @@ Each scenario is timed as up to four measures:
 - `count` the total-count query.
 - `facets` the facet queries, for scenarios that name them.
 
-Groups: `grain` (a straight grain with and without grain attributes), `filter` (each of the eight filters alone), `attributes` (1, 4, 8 and all 15 attributes across providers), `sort` (a grain column, a plain provider, a lookup provider, an aggregate provider, a multi-key sort) and `kitchen_sink` (everything at once). A measure is skipped, and says so, if the scenario returns too few rows to reach the tenth page.
+Groups: `grain` (a straight grain with and without grain attributes), `filter` (each of the eight filters alone), `attributes` (1, 4, 8 and all 15 attributes across providers), `sort` (a grain column, a plain provider, a lookup provider, an aggregate provider, a multi-key sort), `kitchen_sink` (everything at once) and `multigrain` (a Multigrain of orders and 500k UUID-keyed refunds: a page, a filtered page, a low-cardinality sort, one Member only, and the type facet). A measure is skipped, and says so, if the scenario returns too few rows to reach the tenth page.
 
 ## Reading the report
 
