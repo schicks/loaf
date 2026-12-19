@@ -1,10 +1,12 @@
 # Toolchain and tasks for loaf. `mise install` provisions Erlang, Elixir and gh;
 # Postgres comes from the OS package manager (see scripts/postgres.sh).
 [tools]
-erlang = "27"
-elixir = "1.18"
-# GitHub CLI; gh stack (stacked PRs) needs 2.90+, so track the latest release.
-gh = "latest"
+# Exact versions, so every machine and CI run builds with the same toolchain.
+# Bump deliberately, then refresh the lockfile with `mise lock`.
+erlang = "27.3.4.21"
+elixir = "1.18.6-otp-27"
+# GitHub CLI; gh stack (stacked PRs) needs 2.90+.
+gh = "2.108.0"
 
 [env]
 LANG = "C.UTF-8"
