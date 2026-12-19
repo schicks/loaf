@@ -1,6 +1,6 @@
 # loaf
 
-**The best thing since sliced bread, for CRUD apps.** Filters, facets, keyset pagination and a total count, for tables in Postgres.
+**The best thing since sliced bread.** Filters, facets, keyset pagination and a total count, for tables in Postgres.
 
 Every CRUD app ends up writing the same query: filter this, sort that, page through the rest. Loaf writes it once. A **Table** assembles a universe of rows (the **Grain**), optional extra columns (**Attribute Providers**) and stackable **Filters**, and returns a **Page** with a cursor to the next page, a total count and **Facets** for your filter UI. It composes plain `Ecto.Query`s.
 
