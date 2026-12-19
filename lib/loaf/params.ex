@@ -16,7 +16,10 @@ defmodule Loaf.Params do
         {Atom.to_string(name), {name, module, fopts}}
       end)
 
-    with {:ok, select} <- select(params["select"], attributes),
+    # A Multigrain's Details can be selected, but not sorted by.
+    selectable = Map.merge(attributes, details(table))
+
+    with {:ok, select} <- select(params["select"], selectable),
          {:ok, sort} <- sort(params["sort"], attributes),
          {:ok, filters_} <- filters(params["filters"], filters),
          {:ok, page_size} <-
@@ -44,6 +47,12 @@ defmodule Loaf.Params do
   end
 
   def to_request(_table, _params, _opts), do: {:error, :invalid_params}
+
+  defp details(table) do
+    if function_exported?(table, :detail_attributes, 0),
+      do: Map.new(table.detail_attributes(), &{Atom.to_string(&1.name), &1.name}),
+      else: %{}
+  end
 
   defp put_unless_nil(fields, _key, nil), do: fields
   defp put_unless_nil(fields, key, value), do: [{key, value} | fields]

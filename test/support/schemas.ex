@@ -46,6 +46,7 @@ defmodule Loaf.Test.Refund do
     field :status, :string
     field :placed_on, :date
     field :total_cents, :integer
+    field :approver, :string
     timestamps(type: :utc_datetime)
   end
 end

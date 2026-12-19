@@ -1,0 +1,7 @@
+# Multigrain Details are read after the union, not carried through it
+
+A **Multigrain**'s rows share only the **Attributes** every **Member** has, but a timeline's rows usually also carry things only their own Member knows (a refund's internal approver). A Member declares such **Details** for itself (`details: [refunds: [:approver]]`), and they are selected by name like any Attribute.
+
+Details are not columns of the `UNION ALL` (ADR 0006). Once the page's rows are chosen, each Member on the page that declares a selected Detail is asked for it in one more query, restricted to the keys on the page, and the values are merged in by id. A row has only its own Member's Details, so rows are not forced into one shape.
+
+Putting them in the union instead would need a column per Detail of every Member, with a typed `NULL` in every other branch. Attributes declare no type, so Loaf would have to ask for one (or fall back to `jsonb`, which loses dates and decimals), and every selected Detail would widen every branch of every page query. As a post-step, a Detail costs nothing when it is not selected, keeps the Member's own Ecto types, and can come from an Attribute Provider with the same lazy join as anywhere else. The price is up to one extra query per Member on the page, over at most `page_size` keys, and that a Detail cannot be sorted by or filtered on: those would need it inside the union and its keyset predicate. Sort and filter on shared Attributes.

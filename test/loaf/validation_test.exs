@@ -210,6 +210,38 @@ defmodule Loaf.ValidationTest do
       )
     end
 
+    test "details must be selectable attributes of their own member, with their own names" do
+      base =
+        "#{@members}, attributes: [:status, :placed_on], filters: [], sort: [placed_on: :asc]"
+
+      assert [{_, _}] = compile_multigrain("#{base}, details: [refunds: [:approver]]")
+
+      assert_multigrain_error(
+        "#{base}, details: [orders: [:approver]]",
+        ~r/member :orders has no attribute :approver/
+      )
+
+      assert_multigrain_error(
+        "#{base}, details: [orders: [:customer_id]]",
+        ~r/detail :customer_id of :orders is not selectable/
+      )
+
+      assert_multigrain_error(
+        "#{base}, details: [refunds: [:status]]",
+        ~r/detail :status of :refunds clashes with a shared attribute/
+      )
+
+      assert_multigrain_error(
+        "#{base}, details: [refunds: [:approver, :approver]]",
+        ~r/detail :approver of :refunds is listed twice/
+      )
+
+      assert_multigrain_error(
+        "#{base}, details: [nope: [:approver]]",
+        ~r/details for :nope, which is not a member/
+      )
+    end
+
     test "a sort may use the type attribute" do
       assert [{_, _}] =
                compile_multigrain(

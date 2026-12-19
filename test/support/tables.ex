@@ -216,6 +216,7 @@ defmodule Loaf.Test.RefundsGrain do
     key_type: :binary_id,
     attributes: [
       :status,
+      :approver,
       placed_on: [sortable: true, nullable: false],
       total_cents: [sortable: true]
     ]
@@ -253,5 +254,8 @@ defmodule Loaf.Test.Timeline do
     ],
     attributes: [:status, :placed_on, :total_cents],
     filters: [:status, :placed, :total],
-    sort: [placed_on: :desc]
+    sort: [placed_on: :desc],
+    # Refunds have an internal approver that orders have no counterpart for; orders
+    # have a customer through a provider that refunds do not.
+    details: [refunds: [:approver], orders: [:customer_name]]
 end

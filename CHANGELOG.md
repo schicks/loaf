@@ -16,6 +16,9 @@ publish otherwise. See [docs/releasing.md](docs/releasing.md).
   sorted, paged list (a timeline of orders and refunds, say). Rows have ids like `{:orders, 42}`,
   a built-in type attribute with a filter and facet, and run as a `UNION ALL` of independent
   Member queries.
+- `details:` on `Loaf.Multigrain`: attributes a single Member declares for itself (a refund's
+  approver, say), selectable by name and present only on that Member's rows. They are read in one
+  extra query per Member on the page, so they cost nothing unless selected (ADR 0008).
 - `Loaf.Grain` accepts `key_type:`, required of Grains used by a Multigrain.
 - A benchmark (`mise run bench`) over a million orders and a Multigrain, with saved results, and
   `docs/db-best-practices.md` on indexing for it.
