@@ -24,11 +24,11 @@ Every provider joins to the grain on a key. Index that column on the child table
 
 | Scenario (1M orders) | primary keys only | with child-table indexes |
 | --- | ---: | ---: |
-| 1 aggregate provider, first page | 178 ms | 0.28 ms |
-| 4 providers, first page | 175 ms | 1.2 ms |
-| 8 providers, first page | 856 ms | 1.8 ms |
-| all 15 attributes, tenth page | 449 ms | 2.4 ms |
-| filter on an aggregate (`paid`), first page | 655 ms | 0.30 ms |
+| 1 aggregate provider, first page | 202 ms | 0.27 ms |
+| 4 providers, first page | 195 ms | 1.3 ms |
+| 8 providers, first page | 905 ms | 2.2 ms |
+| all 15 attributes, tenth page | 480 ms | 2.5 ms |
+| filter on an aggregate (`paid`), first page | 722 ms | 0.26 ms |
 
 Without the index, an aggregate provider (`GROUP BY order_id` over `order_items`) is read in full and hashed for every page. With it, Postgres reads the child table in key order, aggregates as it goes, and stops at the page limit.
 
@@ -53,7 +53,7 @@ Filters are applied as `WHERE` predicates, and a key-ordered page walks the grai
 | `rating` | `reviews (rating, order_id)` |
 | `has_returns` (`EXISTS`) | `returns (order_id)`, which is also the provider index |
 
-You do not need an index for each combination of filters. Postgres drives from one index and checks the other filters on the rows it finds, and the benchmark's combined requests (six filters at once) were run with only the per-filter indexes above. Count queries benefit as well: the `status` count fell from 23 ms to 18 ms and the `placed` count from 20 ms to 13 ms, because they become index-only scans.
+You do not need an index for each combination of filters. Postgres drives from one index and checks the other filters on the rows it finds, and the benchmark's combined requests (six filters at once) were run with only the per-filter indexes above. Count queries benefit as well: the `status` count fell from 25 ms to 7.5 ms and the `placed` count from 21 ms to 5.1 ms, because they become index-only scans.
 
 Two caveats:
 
@@ -69,7 +69,7 @@ CREATE INDEX ON orders (placed_on DESC NULLS LAST, id);
 CREATE INDEX ON orders (placed_on ASC NULLS LAST, id);   -- only if clients sort ascending
 ```
 
-A plain `(placed_on)` index does not serve it. In the benchmark, sorting by an indexed grain column went from 34 ms (sequential scan and sort) to 0.15 ms for the first page and 0.17 ms for the tenth.
+A plain `(placed_on)` index does not serve it. In the benchmark, sorting by an indexed grain column went from 37 ms (sequential scan and sort) to 0.15 ms for the first page and 0.17 ms for the tenth.
 
 Paging backwards (a `before` cursor) reads the same index scanned in reverse, so one index serves both directions of paging. The second line above is for clients that sort ascending, which is a different order.
 
@@ -88,13 +88,13 @@ These stay slow at a million rows regardless of indexes, because the request nee
 
 | Request (1M orders, indexed) | first page | tenth page |
 | --- | ---: | ---: |
-| sort by a plain provider column (`shipped_on`) | 123 ms | 127 ms |
-| sort by a lookup provider column (`customer_tier`) | 198 ms | 221 ms |
-| sort by an aggregate (`total_cents`) | 487 ms | 625 ms |
-| sort by a lookup column then an aggregate | 756 ms | 776 ms |
-| kitchen sink (all attributes, six filters, sort on a grain column) | 1133 ms | 1147 ms |
+| sort by a plain provider column (`shipped_on`) | 127 ms | 129 ms |
+| sort by a lookup provider column (`customer_tier`) | 200 ms | 210 ms |
+| sort by an aggregate (`total_cents`) | 500 ms | 657 ms |
+| sort by a lookup column then an aggregate | 770 ms | 747 ms |
+| kitchen sink (all attributes, six filters, sort on a grain column) | 1147 ms | 1193 ms |
 
-Sorting by an attribute that lives in a provider means computing it for every grain row and sorting the lot; an index on the child table makes the reads cheaper (the aggregate sort more than halves, 1197 ms to 487 ms) but does not remove them. This is a property of joining provider subqueries whole, not of the indexes.
+Sorting by an attribute that lives in a provider means computing it for every grain row and sorting the lot; an index on the child table makes the reads cheaper (the aggregate sort more than halves, 1261 ms to 500 ms) but does not remove them. This is a property of joining provider subqueries whole, not of the indexes.
 
 What to do instead, in the order we would reach for them:
 
@@ -123,20 +123,20 @@ A Multigrain (`Loaf.Multigrain`) runs one query per Member and unions them, so i
 
 | Request | first page | tenth page | rows read (first) |
 | --- | ---: | ---: | ---: |
-| default sort (`placed_on` desc) | 1.3 ms | 1.1 ms | 757 |
-| filtered (`status` and a date range) | 1.6 ms | 1.8 ms | 1.6k |
-| only the refunds Member (type filter) | 0.47 ms | 0.76 ms | 242 |
-| sort by `status` (5 values, indexed) | 58 ms | 33 ms | 312k |
+| default sort (`placed_on` desc) | 0.53 ms | 0.78 ms | 104 |
+| filtered (`status` and a date range) | 0.95 ms | 1.1 ms | 481 |
+| only the refunds Member (type filter) | 0.31 ms | 0.55 ms | 52 |
+| sort by `status` (5 values, indexed) | 0.42 ms | 0.46 ms | 104 |
 
-- **Give every Member an index on the first sort attribute and the key.** Without it each branch scans its whole table for every page, for every Member. With it a page reads a few hundred rows however deep.
+- **Give every Member an index on the first sort attribute and the key.** Without it each branch scans its whole table for every page, for every Member (primary keys only: 89 ms for the default page, 91 ms for the `status` sort). With it a page reads a few hundred rows however deep.
 - **The type filter prunes.** A Member the type filter leaves out is not queried, so asking for one Member costs about what that Member's Table costs.
-- **Sorting by a column with few distinct values is the expensive case.** Rows that tie on every sort attribute are ordered by Member and then by the key's *text* form, and Postgres cannot read that order from an index on `(status, id)`. It sorts each whole tie group, so the first page of a sort by `status` reads one status's worth of rows (about 200k here) instead of 26. Sorting by a date or another high-cardinality column does not have this cost, because its tie groups are small. If you expose a low-cardinality sort on a Multigrain, expect a cost linear in the group size.
-- Counts and the type facet are one `count(*)` per Member in a single `UNION ALL`: 45 to 50 ms at 1.5M rows, the Members' counts added up. `count: :none` skips them.
+- **Ties follow each Member's own key order**, so an index on `(sort attribute, key)` serves any sort, including one by a column with few distinct values: the `status` sort above reads about 100 rows. An earlier version broke ties on the key's text form, which no index can serve, and the same sort read 312k rows and took 58 ms (ADR 0006).
+- Counts and the type facet are one `count(*)` per Member in a single `UNION ALL`: 50 to 56 ms at 1.5M rows, the Members' counts added up. `count: :none` skips them.
 
 ## Counts and facets
 
 - A **count** is its own query and has no select or sort joins, only the joins its filters need. An unfiltered count scans the grain: 15 ms per million rows here. A count filtered through a provider joins that provider whole (100 to 150 ms per million rows for a lookup or plain provider, 450 ms and up for an aggregate). If a page does not need an exact total, request `count: :none`, which skips the query entirely.
-- A **facet** runs a grouped count that excludes its own filter, so a request with four facets runs four grouped queries on top of the page and count. They scan every grain row that survives the *other* filters: 37 ms for `status`, 140 to 220 ms for provider-backed facets over a million orders, 1.7 to 1.9 s for four facets under the full kitchen-sink filter set. Ask for the facets a screen shows and no more, and fetch them separately from the page (they already are a separate call) so the page does not wait for them.
+- A **facet** runs a grouped count that excludes its own filter, so a request with four facets runs four grouped queries on top of the page and count. They scan every grain row that survives the *other* filters: 37 ms for `status`, 140 to 220 ms for provider-backed facets over a million orders, 1.5 to 2.1 s for four facets under the full kitchen-sink filter set. Ask for the facets a screen shows and no more, and fetch them separately from the page (they already are a separate call) so the page does not wait for them.
 - Neither benefits much from the filter and sort indexes except through index-only scans (the `status` and `placed` counts). Their cost is in the volume of rows, so the lever is fewer rows: filter first, ask for fewer facets, or cache facet results for unfiltered requests.
 
 ## Postgres settings that matter
