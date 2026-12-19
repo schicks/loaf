@@ -210,6 +210,25 @@ defmodule Loaf.ValidationTest do
       )
     end
 
+    test "the type attribute's name cannot also be a member's own attribute" do
+      base =
+        "#{@members}, attributes: [:status, :placed_on], filters: [], sort: [placed_on: :asc]"
+
+      # Refunds have an `:approver` that is not shared; naming the type attribute that
+      # would make `select: [:approver]` mean the tag.
+      assert_multigrain_error(
+        "#{base}, type_attribute: :approver",
+        ~r/member :refunds has an attribute named like the type attribute :approver/
+      )
+    end
+
+    test "no shared attribute may be named :details, the key of a row's detail attributes" do
+      assert_multigrain_error(
+        "#{@members}, attributes: [:placed_on], filters: [], sort: [placed_on: :asc], type_attribute: :details",
+        ~r/named :details/
+      )
+    end
+
     test "a sort may use the type attribute" do
       assert [{_, _}] =
                compile_multigrain(

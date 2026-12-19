@@ -40,6 +40,29 @@ defmodule Loaf.Multigrain do
       Member runs on it.
     * `type_attribute:` (default `:type`): the name of the **Type Attribute**.
 
+  ## Detail Attributes
+
+  Members rarely share every column. A refund needs an internal approver that an
+  order does not have, and the other way round. Every selectable Attribute of a
+  Member that is not in `attributes:` is one of its **Detail Attributes**, with
+  nothing to declare:
+
+      {:ok, page} = MyApp.Timeline.run(%Loaf.Request{select: [:status, :approver]}, context)
+      page.rows
+      #=> [%{id: {:refunds, "6b0b…"}, status: "paid", details: %{approver: "dana"}},
+      #=>  %{id: {:orders, 7}, status: "open"}, …]
+
+  They are selected by name in `select`, like the shared Attributes, and come back
+  under the row's `:details` key, which a row has only if at least one selected
+  Detail Attribute belongs to its Member. Two Members may have one of the same name,
+  and each row gets its own Member's. They can be neither sorted nor filtered by.
+  They are not part of the union, so they cost nothing when not selected, and when
+  they are, they are read in one extra query per Member on the page, for just the
+  rows on it (ADR 0008).
+
+  A Member attribute named like the Type Attribute, and a shared Attribute or the
+  Type Attribute named `:details`, are compile errors.
+
   ## Ids
 
   Rows carry no key of their own. Their `id` is `{tag, key}`, with the key in its
@@ -105,6 +128,12 @@ defmodule Loaf.Multigrain do
       @doc "The default sort."
       def sort, do: unquote(sort)
 
+      @doc "The Detail Attributes of each Member, as `[{tag, [name]}]` in Member order."
+      def details, do: Loaf.Multigrain.details(members(), unquote(attributes))
+
+      @doc "The distinct Detail Attributes, by name, as selectable Attributes."
+      def detail_attributes, do: Loaf.Multigrain.detail_attributes(details())
+
       @doc "The shared Attributes and the Type Attribute, by name."
       def attributes do
         Loaf.Multigrain.attributes(members(), unquote(attributes), type_attribute())
@@ -168,6 +197,28 @@ defmodule Loaf.Multigrain do
     do: raise(ArgumentError, ":members must be a keyword list, got: #{inspect(other)}")
 
   defp label(tag), do: tag |> Atom.to_string() |> String.replace("_", " ") |> String.capitalize()
+
+  @doc false
+  # Each Member's selectable Attributes that are not shared, by name.
+  def details(members, shared) do
+    for {tag, table, _} <- members do
+      names =
+        for %Attribute{name: name, selectable: true} <- table.attributes(),
+            name not in shared,
+            do: name
+
+      {tag, Enum.sort(names)}
+    end
+  end
+
+  @doc false
+  def detail_attributes(details) do
+    details
+    |> Enum.flat_map(&elem(&1, 1))
+    |> Enum.uniq()
+    |> Enum.sort()
+    |> Enum.map(&%Attribute{name: &1})
+  end
 
   @doc false
   def attributes(members, names, type_attribute) do

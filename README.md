@@ -161,6 +161,8 @@ page.rows
 
 The `sort` is the default order and must fit in the shared attributes. Ids combine the Member's tag with its Grain key, so they are unique across the list. Each Member runs as its own query and they are joined with `UNION ALL`; no Member reads more than a page. A built-in `type` attribute holds the tag, can be sorted (by Member order) and filtered (`filters: %{type: [:refunds]}` skips the other Members), and `MyApp.Timeline.facets/4` returns its facet with a count per Member. See `Loaf.Multigrain` and ADRs 0006 and 0007.
 
+Members rarely share every column: a refund has an internal approver, an order does not. Any selectable attribute of a Member that isn't in `attributes:` is a **Detail Attribute**: select it by name and it comes back under `:details`, only on rows of Members that have it (`%{id: {:refunds, "6b0b..."}, details: %{approver: "dana"}}` beside `%{id: {:orders, 7}}`). Detail attributes can't be sorted or filtered by (list one in `attributes:` to share it), and are read in one extra query per Member on the page, only when selected (ADR 0008).
+
 ## Development setup
 
 ```sh

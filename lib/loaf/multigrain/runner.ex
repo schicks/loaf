@@ -16,6 +16,10 @@ defmodule Loaf.Multigrain.Runner do
   # Ties break by ordinal and then the key columns, so within a Member they follow the
   # key's own order and an index on (sort attribute, key) can serve them.
   #
+  # Detail Attributes (a Member's own) are not in the union. Once the page's rows are
+  # known, each Member on it is asked for its Details of just those keys, and they are
+  # merged into the rows. A row has only its own Member's, under `:details`.
+  #
   # Sort columns are `{source, name, dir}` like a Table's; `source` is `:common`
   # (a shared attribute), `:ordinal` or `:key`. Each branch turns them into real
   # sources for its own Member, and only its own key column.
@@ -30,6 +34,10 @@ defmodule Loaf.Multigrain.Runner do
     type = multigrain.type_attribute()
     members = multigrain.members()
     attributes = Map.new(multigrain.attributes(), &{&1.name, {:common, &1}})
+
+    attributes =
+      Map.merge(Map.new(multigrain.detail_attributes(), &{&1.name, {:detail, &1}}), attributes)
+
     sort = if request.sort == [], do: multigrain.sort(), else: request.sort
 
     with :ok <- Runner.validate_page_size(request.page_size),
@@ -41,6 +49,7 @@ defmodule Loaf.Multigrain.Runner do
          columns = columns(sort, type, groups),
          {:ok, cursor} <- Runner.decode_cursor(request.cursor, columns),
          {:ok, member_filters} <- member_filters(members, active, type) do
+      details = for {:detail, name} <- selected, do: name
       selected = for {:common, name} <- selected, do: name
       live = live_members(members, active, type)
 
@@ -48,6 +57,8 @@ defmodule Loaf.Multigrain.Runner do
         columns: columns,
         names: shared_names(selected, columns, type),
         selected: selected,
+        details: Enum.uniq(details),
+        member_details: Map.new(multigrain.details()),
         type: type,
         context: context,
         member_filters: member_filters,
@@ -203,10 +214,11 @@ defmodule Loaf.Multigrain.Runner do
 
     {rows, has_more} = Runner.trim(rows, request.page_size)
     rows = if direction == :backward, do: Enum.reverse(rows), else: rows
+    details = details(repo, rows, members, plan)
 
     {:ok,
      %Page{
-       rows: Enum.map(rows, &output(&1, members, plan)),
+       rows: Enum.map(rows, &output(&1, members, plan, details)),
        total: total(repo, live, plan, request.count),
        has_more: has_more,
        next_cursor: Runner.next_cursor(rows, plan.columns, direction, has_more),
@@ -326,15 +338,67 @@ defmodule Loaf.Multigrain.Runner do
     ArgumentError -> value
   end
 
-  # `%{id: {tag, key}, ...selected}`.
-  defp output(row, members, plan) do
+  # `%{id: {tag, key}, ...selected}`, with `details: %{...}` for the row's own Member.
+  defp output(row, members, plan, details) do
     {tag, table, _} = Enum.at(members, row.__ordinal)
     column = key_column(Enum.find_index(plan.groups, &(&1 == table.grain().key_type())))
+    id = {tag, Map.fetch!(row, column)}
 
-    Enum.reduce(plan.selected, %{id: {tag, Map.fetch!(row, column)}}, fn
+    plan.selected
+    |> Enum.reduce(%{id: id}, fn
       name, acc when name == plan.type -> Map.put(acc, name, tag)
       name, acc -> Map.put(acc, name, Map.fetch!(row, name))
     end)
+    |> put_details(Map.get(details, id, %{}))
+  end
+
+  defp put_details(row, details) when map_size(details) == 0, do: row
+  defp put_details(row, details), do: Map.put(row, :details, details)
+
+  # `%{{tag, key} => %{detail => value}}` for the rows of the page: one query per Member
+  # that is on the page and declares a selected Detail, for just those keys.
+  defp details(_repo, _rows, _members, %{details: []}), do: %{}
+
+  defp details(repo, rows, members, plan) do
+    keys_by_ordinal =
+      Enum.group_by(rows, & &1.__ordinal, fn row ->
+        {_tag, table, _} = Enum.at(members, row.__ordinal)
+
+        Map.fetch!(
+          row,
+          key_column(Enum.find_index(plan.groups, &(&1 == table.grain().key_type())))
+        )
+      end)
+
+    for {ordinal, keys} <- keys_by_ordinal,
+        {tag, table, _} = Enum.at(members, ordinal),
+        names = Enum.filter(plan.details, &(&1 in Map.fetch!(plan.member_details, tag))),
+        names != [],
+        row <- member_details(repo, table, names, keys, plan),
+        into: %{} do
+      {{tag, row.__key}, Map.delete(row, :__key)}
+    end
+  end
+
+  defp member_details(repo, table, names, keys, plan) do
+    grain = table.grain()
+    key = grain.key()
+    key_type = grain.key_type()
+    resolved = Attributes.resolve(grain, table.providers())
+    sources = Map.new(names, fn name -> {name, elem(Map.fetch!(resolved, name), 0)} end)
+
+    select =
+      sources
+      |> Map.new(fn {name, source} -> {name, field_of(source, name)} end)
+      |> Map.put(:__key, dynamic([], field(as(:grain), ^key)))
+
+    grain
+    |> Runner.filtered_query(plan.context, [])
+    |> join_providers(Map.values(sources), key, plan.context)
+    |> where([grain: g], field(g, ^key) in ^keys)
+    |> select(^select)
+    |> repo.all()
+    |> Enum.map(&Map.update!(&1, :__key, fn value -> load(plan.adapter, key_type, value) end))
   end
 
   defp total(_repo, _live, _plan, :none), do: nil

@@ -13,6 +13,7 @@ defmodule Loaf.Multigrain.Validate do
     members!(members)
     names = names!(module, members, type_attribute)
     sort!(module.sort(), module.attributes(), names)
+    details!(module.details(), module.attributes(), type_attribute)
     :ok
   end
 
@@ -80,6 +81,28 @@ defmodule Loaf.Multigrain.Validate do
     end
 
     attributes
+  end
+
+  # The row's `:details` key must be free, and a Member's Detail Attribute cannot
+  # take the Type Attribute's name, which `select` would resolve to the tag.
+  defp details!(details, attributes, type_attribute) do
+    if type_attribute == :details or Enum.any?(attributes, &(&1.name == :details)),
+      do:
+        raise(
+          ArgumentError,
+          "a shared attribute or the type attribute is named :details, " <>
+            "which is the key of a row's Detail Attributes"
+        )
+
+    Enum.each(details, fn {tag, names} ->
+      if type_attribute in names,
+        do:
+          raise(
+            ArgumentError,
+            "member #{inspect(tag)} has an attribute named like the type attribute " <>
+              "#{inspect(type_attribute)}; set `type_attribute:` to another name"
+          )
+    end)
   end
 
   defp sort!(sort, attributes, _names) do

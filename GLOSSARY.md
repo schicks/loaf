@@ -41,7 +41,7 @@ The result of running a **Request**: rows, the total count, and **Cursors** for 
 _Avoid_: Result set, response
 
 **Multigrain**:
-A **Table**-like module that unions several **Members** over a shared set of **Attributes** and **Filters**, so rows of different **Grains** read as one sorted list (a timeline, say). It declares the default sort, which must fit within the shared **Attributes**.
+A **Table**-like module that unions several **Members** over a shared set of **Attributes** and **Filters**, so rows of different **Grains** read as one sorted list (a timeline, say). Members may also have **Detail Attributes** of their own. It declares the default sort, which must fit within the shared **Attributes**.
 _Avoid_: Union, combined table, timeline
 
 **Member**:
@@ -51,6 +51,10 @@ _Avoid_: Branch, source
 **Tag**:
 The atom naming a **Member**. Combined with a **Grain** key it forms a row id that is unique across the whole **Multigrain**.
 _Avoid_: Type (as the name of the atom), discriminator
+
+**Detail Attribute**:
+An **Attribute** that only some **Members** of a **Multigrain** have, because their rows do not share its shape (a refund's approver, say). It can be selected but not sorted or filtered by, and only rows of Members that have it carry it.
+_Avoid_: Detail, extra column, member attribute, metadata
 
 **Type Attribute**:
 The **Multigrain**'s own **Attribute**, whose value is each row's **Tag**. It sorts by **Member** order and has a **Filter** of the same name, which also offers a **Facet**: the only one a **Multigrain** has.
