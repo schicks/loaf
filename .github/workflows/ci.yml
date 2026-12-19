@@ -11,15 +11,18 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: scripts/check_pinned_actions.sh
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # ratchet:actions/checkout@v4
+      # Fails on any action or container image not pinned to a SHA/digest.
+      # Bump pins with `ratchet update` (see docs/releasing.md).
+      - run: go install github.com/sethvargo/ratchet@v0.12.0
+      - run: ratchet lint .github/workflows/*.yml
 
   test:
     runs-on: ubuntu-latest
 
     services:
       postgres:
-        image: postgres:16
+        image: index.docker.io/library/postgres@sha256:46c592b0bb6e4fe0b4278f2263ce1fe1e82354d143ffb55469e17a07a0fe0a2f # ratchet:postgres:16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -38,16 +41,16 @@ jobs:
       PGPASSWORD: postgres
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # ratchet:actions/checkout@v4
 
-      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # ratchet:jdx/mise-action@v2
 
       - name: Install Hex and Rebar
         run: |
           mix local.hex --force
           mix local.rebar --force
 
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # ratchet:actions/cache@v4
         with:
           path: |
             deps

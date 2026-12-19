@@ -47,3 +47,11 @@ mix run --no-start scripts/release_check.exs v0.1.0
 
 - **A check fails before publishing.** Nothing reached Hex. Delete the GitHub release and tag, fix the problem on `main`, and create the release again.
 - **Published by mistake.** Hex allows replacing a version only for one hour (`mix hex.publish --replace`); after that use `mix hex.retire loaf x.y.z <reason>` and release a fixed version. Only the owner can do this from their own machine.
+
+## Keeping workflow pins current
+
+Actions and the Postgres service image in `.github/workflows/` are pinned to commit SHAs and image digests, with a `# ratchet:` comment recording the tag they came from. CI runs `ratchet lint` and fails on anything unpinned.
+
+To bump them, install [ratchet](https://github.com/sethvargo/ratchet) (`go install github.com/sethvargo/ratchet@v0.12.0`), set `GITHUB_TOKEN`, and run `ratchet update .github/workflows/*.yml` (same tag, new commit) or `ratchet upgrade ...` (newest release). Review the diff before merging. New actions: write `uses: owner/repo@v1`, then run `ratchet pin`.
+
+Dependabot covers the Mix dependencies only; it does not read ratchet's comments. The mise toolchain in `mise.toml` is pinned to exact versions with `mise.lock`; bump by hand and run `mise lock`.
