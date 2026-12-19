@@ -42,6 +42,8 @@ defmodule Loaf.MixProject do
       {:ecto, "~> 3.12"},
       {:ecto_sql, "~> 3.12"},
       {:postgrex, ">= 0.0.0", only: [:dev, :test]},
+      # Postgrex decodes EXPLAIN (FORMAT JSON) in the benchmark with it.
+      {:jason, "~> 1.4", only: [:dev, :test]},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false}
     ]
   end

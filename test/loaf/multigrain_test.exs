@@ -243,6 +243,18 @@ defmodule Loaf.MultigrainTest do
       assert is_binary(token)
     end
 
+    test "branches seek the ordinal, key text and non-nullable attributes as plain ranges" do
+      {:ok, page} = Timeline.run(request(page_size: 2))
+
+      {{:ok, _}, sqls} =
+        Loaf.Test.SQL.capture(fn ->
+          Timeline.run(request(page_size: 2, cursor: {:after, page.next_cursor}, count: :none))
+        end)
+
+      assert [sql] = sqls
+      refute sql =~ ~r/IS NULL/i
+    end
+
     test "a cursor is rejected when the sort changes" do
       {:ok, page} = Timeline.run(request(page_size: 2))
 

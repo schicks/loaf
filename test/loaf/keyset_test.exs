@@ -25,18 +25,18 @@ defmodule Loaf.KeysetTest do
   test "paging after a value bounds the first column only when it is known non-null" do
     refute where_sql(:after, @columns, [@date, 5]) =~ ~r/^\(o0."placed_on" <= \$1\)/
 
-    assert where_sql(:after, @columns, [@date, 5], first_non_null: true) =~
+    assert where_sql(:after, @columns, [@date, 5], non_null: [0]) =~
              ~r/^\(o0."placed_on" <= \$1\)/
 
     asc = [{:grain, :placed_on, :asc}, {:grain, :id, :asc}]
 
-    assert where_sql(:after, asc, [@date, 5], first_non_null: true) =~
+    assert where_sql(:after, asc, [@date, 5], non_null: [0]) =~
              ~r/^\(o0."placed_on" >= \$1\)/
   end
 
   test "a null boundary value adds no bound" do
     for kind <- [:after, :before] do
-      sql = where_sql(kind, @columns, [nil, 5], first_non_null: true)
+      sql = where_sql(kind, @columns, [nil, 5], non_null: [0])
       refute sql =~ ~r/^\(o0."placed_on" [<>]= \$1\)/
     end
   end
@@ -57,7 +57,7 @@ defmodule Loaf.KeysetTest do
     for dir <- [:asc, :desc], kind <- [:after, :before] do
       columns = [{:grain, :placed_on, dir}, {:grain, :id, :asc}]
 
-      assert rows.(columns, kind, first_non_null: true) == rows.(columns, kind, [])
+      assert rows.(columns, kind, non_null: [0]) == rows.(columns, kind, [])
       refute rows.(columns, kind, []) == []
     end
   end

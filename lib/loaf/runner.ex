@@ -195,19 +195,16 @@ defmodule Loaf.Runner do
   defp seek(query, _columns, nil, _attributes, _key), do: query
 
   defp seek(query, columns, {kind, values}, attributes, key) do
-    Keyset.seek(query, columns, values, kind,
-      first_non_null: non_null?(hd(columns), attributes, key)
-    )
+    Keyset.seek(query, columns, values, kind, non_null: non_null(columns, attributes, key))
   end
 
-  # The grain key is never null; any other attribute only if it says so.
-  defp non_null?({:grain, key, _dir}, _attributes, key), do: true
-
-  defp non_null?({_source, name, _dir}, attributes, _key) do
-    case attributes do
-      %{^name => {_source, %{nullable: false}}} -> true
-      _ -> false
-    end
+  # The positions of columns that are never null: the grain key, and attributes
+  # declared `nullable: false`.
+  defp non_null(columns, attributes, key) do
+    for {{source, name, _dir}, index} <- Enum.with_index(columns),
+        (source == :grain and name == key) or
+          match?(%{^name => {^source, %{nullable: false}}}, attributes),
+        do: index
   end
 
   # The rows a request is about: the grain's scoped base query and the request's

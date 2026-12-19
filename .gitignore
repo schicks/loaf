@@ -30,3 +30,6 @@ erl_crash.dump
 
 # Language Server temporary files.
 .elixir_ls/
+
+# Benchmark scratch output (named results are committed)
+/bench/results/latest.md

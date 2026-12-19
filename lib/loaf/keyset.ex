@@ -18,12 +18,17 @@ defmodule Loaf.Keyset do
   # where "after" and "=" are NULL-aware. All boundary values are bound as
   # parameters; column names never come from a cursor.
   #
-  # The OR chain alone is not an index condition, so Postgres scans the index from
-  # its start and filters, which is slow deep into a large table. `seek/5` therefore
-  # also adds a redundant range bound on the first column, which an index on it can
-  # use. It is only sound when it cannot exclude rows the chain keeps: paging
-  # `:before` a non-null value (nulls sort last, so none come before it), or paging
-  # `:after` one when the column is known never to be null (`first_non_null: true`).
+  # Two things keep deep pages index-friendly, and both need to know which columns
+  # are never null (`non_null:`, a list of column positions; the grain key always is):
+  #
+  #   * A never-null column is compared as a plain range. `id > v OR id IS NULL` is
+  #     not a range an index can answer, so each page would read every row before the
+  #     cursor.
+  #   * The OR chain alone is not an index condition either, so `seek/5` also adds a
+  #     redundant range bound on the first column, which an index on it can use. It
+  #     is only sound when it cannot exclude rows the chain keeps: paging `:before` a
+  #     non-null value (nulls sort last, so none come before it), or paging `:after`
+  #     one when that column is never null.
 
   import Ecto.Query
 
@@ -54,21 +59,29 @@ defmodule Loaf.Keyset do
   Restricts to rows strictly after (`:after`) or before (`:before`) the boundary
   `values`, one per column, in the sort order.
 
-  `first_non_null: true` says the first column is never null, which lets paging
-  `:after` add the index-friendly bound too.
+  `non_null:` lists the positions (from 0) of columns that are never null. Those
+  skip the null-aware branches, and when position 0 is among them paging `:after`
+  also gets the first-column bound.
   """
   @spec seek(Ecto.Query.t(), [column], [term], kind, keyword) :: Ecto.Query.t()
   def seek(query, columns, values, kind, opts \\ []) do
-    query = bound(query, hd(columns), hd(values), kind, Keyword.get(opts, :first_non_null, false))
+    non_null = Keyword.get(opts, :non_null, [])
+
+    # With one column the chain is already that range.
+    query =
+      if match?([_], columns),
+        do: query,
+        else: bound(query, hd(columns), hd(values), kind, 0 in non_null)
 
     {disjuncts, _equalities} =
       columns
       |> Enum.zip(values)
-      |> Enum.reduce({[], []}, fn {column, value}, {disjuncts, equalities} ->
+      |> Enum.with_index()
+      |> Enum.reduce({[], []}, fn {{column, value}, index}, {disjuncts, equalities} ->
         equalities_so_far = Enum.reverse(equalities)
 
         disjuncts =
-          case strictly(column, value, kind) do
+          case strictly(column, value, kind, index in non_null) do
             nil -> disjuncts
             condition -> [all(equalities_so_far ++ [condition]) | disjuncts]
           end
@@ -97,30 +110,40 @@ defmodule Loaf.Keyset do
   end
 
   # `column` is strictly after/before `value`. nil when nothing can be.
-  defp strictly({_source, _name, _dir}, nil, :after), do: nil
+  defp strictly({_source, _name, _dir}, nil, :after, _non_null), do: nil
 
-  defp strictly({source, name, :asc}, value, :after) do
+  defp strictly({source, name, :asc}, value, :after, true) do
+    e = expr(source, name)
+    dynamic([], ^e > ^value)
+  end
+
+  defp strictly({source, name, :desc}, value, :after, true) do
+    e = expr(source, name)
+    dynamic([], ^e < ^value)
+  end
+
+  defp strictly({source, name, :asc}, value, :after, false) do
     e = expr(source, name)
     dynamic([], ^e > ^value or is_nil(^e))
   end
 
-  defp strictly({source, name, :desc}, value, :after) do
+  defp strictly({source, name, :desc}, value, :after, false) do
     e = expr(source, name)
     dynamic([], ^e < ^value or is_nil(^e))
   end
 
   # Before a null: every non-null value (nulls are last, whichever the direction).
-  defp strictly({source, name, _dir}, nil, :before) do
+  defp strictly({source, name, _dir}, nil, :before, _non_null) do
     e = expr(source, name)
     dynamic([], not is_nil(^e))
   end
 
-  defp strictly({source, name, :asc}, value, :before) do
+  defp strictly({source, name, :asc}, value, :before, _non_null) do
     e = expr(source, name)
     dynamic([], ^e < ^value)
   end
 
-  defp strictly({source, name, :desc}, value, :before) do
+  defp strictly({source, name, :desc}, value, :before, _non_null) do
     e = expr(source, name)
     dynamic([], ^e > ^value)
   end
